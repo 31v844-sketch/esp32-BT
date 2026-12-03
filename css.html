@@ -1,1112 +1,758 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP-32S 雙雲台四舵機機械尾巴 — 雙級獨立重心補償與巡航模擬系統</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            overflow: hidden;
-            font-family: system-ui, -apple-system, "Microsoft JhengHei", sans-serif;
-            background-color: #111526;
-            color: #e2e8f0;
-            user-select: none;
-        }
-        #left-panel {
-            position: absolute;
-            top: 12px;
-            left: 12px;
-            width: 345px;
-            max-height: calc(100vh - 24px);
-            overflow-y: auto;
-            background: rgba(17, 21, 38, 0.94);
-            backdrop-filter: blur(10px);
-            padding: 14px;
-            border-radius: 12px;
-            border: 1px solid rgba(0, 245, 212, 0.35);
-            box-shadow: 0 8px 28px rgba(0,0,0,0.6);
-            z-index: 10;
-        }
-        #left-panel::-webkit-scrollbar, #right-math-panel::-webkit-scrollbar { width: 5px; }
-        #left-panel::-webkit-scrollbar-thumb, #right-math-panel::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>雙雲台五軸機械尾巴控制器 | ESP32-S + MPU6050</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.25);
+      --pink: #ec4899;
+      --pink-glow: rgba(236, 72, 153, 0.25);
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
 
-        h3 { margin: 0 0 8px 0; font-size: 14.5px; color: #00f5d4; display: flex; justify-content: space-between; align-items: center; }
-        .section-title {
-            font-size: 11px;
-            color: #38bdf8;
-            font-weight: bold;
-            letter-spacing: 0.5px;
-            margin: 11px 0 6px 0;
-            padding-bottom: 3px;
-            border-bottom: 1px solid rgba(255,255,255,0.12);
-        }
-        .control-group { margin-bottom: 8px; }
-        label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; color: #cbd5e1; }
-        label span.val { color: #00f5d4; font-weight: 700; font-family: monospace; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    }
 
-        .slider-row { display: flex; align-items: center; gap: 5px; }
-        input[type="range"] { flex: 1; cursor: pointer; accent-color: #00f5d4; margin: 0; height: 5px; }
-        .step-btn {
-            width: 24px;
-            height: 22px;
-            padding: 0;
-            font-size: 13px;
-            font-weight: bold;
-            background: #1e293b;
-            border: 1px solid #475569;
-            color: #e2e8f0;
-            border-radius: 4px;
-            cursor: pointer;
-            flex: none;
-        }
-        .step-btn:hover { background: #00f5d4; color: #000; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
 
-        .btn-group { display: flex; gap: 5px; margin-bottom: 8px; flex-wrap: wrap; }
-        button.action-btn {
-            flex: 1;
-            min-width: 95px;
-            padding: 7px 6px;
-            border: 1px solid #334155;
-            border-radius: 6px;
-            font-size: 11.5px;
-            cursor: pointer;
-            background: #1e293b;
-            color: #f8fafc;
-            transition: 0.15s;
-        }
-        button.action-btn:hover { background: #334155; }
-        button.action-btn.active { background: #00f5d4; color: #000; font-weight: bold; border-color: #00f5d4; }
-        button.cruise-btn {
-            width: 100%;
-            padding: 9px;
-            margin-bottom: 8px;
-            border-radius: 7px;
-            border: 1px solid #f472b6;
-            background: rgba(244, 114, 182, 0.15);
-            color: #f472b6;
-            font-weight: bold;
-            font-size: 12.5px;
-            cursor: pointer;
-            transition: 0.2s;
-        }
-        button.cruise-btn.active {
-            background: linear-gradient(90deg, #f472b6, #00f5d4);
-            color: #000;
-            border-color: transparent;
-            box-shadow: 0 0 15px rgba(244, 114, 182, 0.45);
-        }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
 
-        #statusBanner {
-            display: none;
-            background: rgba(0, 245, 212, 0.12);
-            border: 1px solid rgba(0, 245, 212, 0.4);
-            color: #e2e8f0;
-            font-size: 11.5px;
-            padding: 6px 9px;
-            border-radius: 6px;
-            margin-bottom: 8px;
-            line-height: 1.45;
-        }
+    .title-group h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
 
-        #bleStatusBadge {
-            width: 100%;
-            padding: 9px 10px;
-            background: rgba(14, 165, 233, 0.18);
-            border: 1px solid rgba(56, 189, 248, 0.5);
-            border-radius: 6px;
-            color: #38bdf8;
-            font-weight: bold;
-            margin-top: 8px;
-            font-size: 12px;
-            text-align: center;
-            cursor: pointer;
-            transition: 0.2s;
-        }
-        #bleStatusBadge:hover {
-            background: rgba(14, 165, 233, 0.3);
-        }
-        #bleStatusBadge.connected {
-            background: rgba(16, 185, 129, 0.2);
-            border-color: #10b981;
-            color: #10b981;
-        }
+    .title-group p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
 
-        #camera-panel {
-            position: absolute;
-            top: 12px;
-            right: 12px;
-            width: 355px;
-            background: rgba(17, 21, 38, 0.92);
-            backdrop-filter: blur(8px);
-            padding: 10px 12px;
-            border-radius: 10px;
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            z-index: 10;
-        }
-        .cam-title { font-size: 11px; color: #94a3b8; text-align: center; margin-bottom: 6px; }
-        .cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-        .cam-grid button {
-            padding: 5px 6px;
-            font-size: 11.5px;
-            background: #1e293b;
-            border: 1px solid #334155;
-            color: #e2e8f0;
-            border-radius: 5px;
-            cursor: pointer;
-        }
-        .cam-grid button.active { background: #38bdf8; color: #000; font-weight: bold; }
+    .ble-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
 
-        #right-math-panel {
-            position: absolute;
-            top: 102px;
-            right: 12px;
-            width: 355px;
-            max-height: calc(100vh - 300px);
-            overflow-y: auto;
-            background: rgba(17, 21, 38, 0.92);
-            backdrop-filter: blur(10px);
-            padding: 12px 14px;
-            border-radius: 12px;
-            border: 1px solid rgba(250, 204, 21, 0.35);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.55);
-            z-index: 10;
-            font-size: 12px;
-        }
-        .math-header { font-size: 13px; font-weight: bold; color: #facc15; margin-bottom: 8px; display: flex; justify-content: space-between; }
-        .compare-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-        .stat-card {
-            background: rgba(0, 0, 0, 0.4);
-            padding: 8px;
-            border-radius: 8px;
-            border-left: 3px solid #ef4444;
-        }
-        .stat-card.with-tail { border-left-color: #facc15; }
-        .stat-card .st-label { font-size: 11px; color: #94a3b8; }
-        .stat-card .st-val { font-size: 14px; font-weight: bold; font-family: monospace; margin-top: 2px; }
-        .formula-box {
-            background: rgba(15, 23, 42, 0.85);
-            border: 1px solid #334155;
-            border-radius: 8px;
-            padding: 8px 10px;
-            font-family: monospace;
-            font-size: 11px;
-            line-height: 1.55;
-            color: #cbd5e1;
-        }
-        .formula-box .hl-yellow { color: #facc15; font-weight: bold; }
-        .formula-box .hl-red { color: #f87171; font-weight: bold; }
-        .formula-box .hl-cyan { color: #00f5d4; font-weight: bold; }
-        .formula-box .hl-pink { color: #f472b6; font-weight: bold; }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--amber);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
 
-        #wasd-hud {
-            position: absolute;
-            bottom: 12px;
-            right: 12px;
-            width: 355px;
-            background: rgba(17, 21, 38, 0.93);
-            backdrop-filter: blur(10px);
-            padding: 10px 12px;
-            border-radius: 12px;
-            border: 1px solid rgba(0, 245, 212, 0.35);
-            z-index: 10;
-        }
-        .hud-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-        .hud-top span { font-size: 11.5px; color: #00f5d4; font-weight: bold; }
-        #fineModeBtn {
-            font-size: 11px;
-            padding: 3px 8px;
-            background: #1e293b;
-            border: 1px solid #00f5d4;
-            color: #00f5d4;
-            border-radius: 5px;
-            cursor: pointer;
-        }
-        #fineModeBtn.active { background: #00f5d4; color: #000; font-weight: bold; }
+    .status-badge.connected {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--green);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
 
-        .dual-pad { display: flex; justify-content: space-around; gap: 10px; }
-        .pad-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-        .pad-label { font-size: 10.5px; color: #94a3b8; }
-        .key-row { display: flex; gap: 4px; }
-        .key-cap {
-            width: 44px;
-            height: 42px;
-            background: #1e293b;
-            border: 1.5px solid #475569;
-            border-bottom-width: 4px;
-            border-radius: 7px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            color: #fff;
-            font-weight: bold;
-            font-size: 13px;
-            cursor: pointer;
-        }
-        .key-cap span { font-size: 9px; font-weight: normal; color: #38bdf8; }
-        .key-cap.pressed, .key-cap:active {
-            background: #00f5d4;
-            border-color: #0284c7;
-            color: #000;
-            transform: translateY(2px);
-            border-bottom-width: 2px;
-        }
-        .key-cap.pressed span, .key-cap:active span { color: #000; font-weight: bold; }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+    }
 
-        #legend-bar {
-            position: absolute;
-            bottom: 12px;
-            left: 368px;
-            background: rgba(17, 21, 38, 0.85);
-            padding: 7px 12px;
-            border-radius: 8px;
-            border: 1px solid rgba(255,255,255,0.12);
-            font-size: 11.5px;
-            display: flex;
-            gap: 12px;
-            z-index: 9;
-        }
-        .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
-    </style>
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 15px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      color: #fff;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-connect {
+      background: linear-gradient(135deg, #0284c7, #06b6d4);
+      box-shadow: 0 4px 12px var(--cyan-glow);
+    }
+
+    .btn-connect:hover {
+      filter: brightness(1.1);
+    }
+
+    .btn-disconnect {
+      background: #334155;
+      color: #e2e8f0;
+      display: none;
+    }
+
+    .btn-disconnect:hover {
+      background: var(--red);
+      color: #fff;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      flex: 1;
+    }
+
+    @media (max-width: 920px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 10px;
+    }
+
+    .card-header h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .tag-cyan {
+      background: var(--cyan-glow);
+      color: var(--cyan);
+      border: 1px solid rgba(6, 182, 212, 0.4);
+    }
+
+    .tag-pink {
+      background: var(--pink-glow);
+      color: var(--pink);
+      border: 1px solid rgba(236, 72, 153, 0.4);
+    }
+
+    canvas {
+      width: 100%;
+      height: 290px;
+      background: #0b1120;
+      border-radius: 10px;
+      border: 1px solid #1e293b;
+    }
+
+    .telemetry-box {
+      background: #0b1120;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .gimbal-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 640px) {
+      .gimbal-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.55);
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+
+    .slider-label span.pin {
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .angle-val {
+      font-weight: 700;
+      font-family: ui-monospace, monospace;
+      font-size: 0.95rem;
+    }
+
+    .cyan-text { color: var(--cyan); }
+    .pink-text { color: var(--pink); }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .pink-range {
+      accent-color: var(--pink) !important;
+    }
+
+    .mirror-indicator {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(6, 182, 212, 0.1);
+      border: 1px dashed rgba(6, 182, 212, 0.45);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+    }
+
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-preset {
+      background: #334155;
+      color: #f8fafc;
+      font-size: 0.82rem;
+      padding: 8px 12px;
+    }
+
+    .btn-preset:hover {
+      background: #475569;
+    }
+
+    .btn-preset.active {
+      background: var(--green);
+      color: #06281e;
+    }
+
+    .key-hints {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.5);
+      padding: 10px 12px;
+      border-radius: 10px;
+    }
+
+    kbd {
+      background: #334155;
+      color: #f8fafc;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.75rem;
+      border-bottom: 2px solid #1e293b;
+    }
+  </style>
 </head>
 <body>
 
-<div id="left-panel">
-    <h3>
-        <span>ESP-32S 雙雲台尾巴系統</span>
-        <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 9px; min-width:auto;" title="快捷鍵：空白鍵 (Space)">全部歸零 [Space]</button>
-    </h3>
+  <header>
+    <div class="title-group">
+      <h1>雙雲台五軸機械尾巴控制台</h1>
+      <p>青色基座雙馬達俯仰並聯 (GPIO 19 + 27鏡像) ＋ 粉色中段延伸 ＋ MPU6050 自主平衡支援</p>
+    </div>
+    <div class="ble-controls">
+      <div id="statusBadge" class="status-badge">
+        <span class="dot"></span>
+        <span id="statusText">未連線（ESP32 處於 MPU6050 自主平衡模式）</span>
+      </div>
+      <button id="btnConnect" class="btn-connect">連接藍牙 ESP32-S</button>
+      <button id="btnDisconnect" class="btn-disconnect">斷開（切回 MPU6050 平衡）</button>
+    </div>
+  </header>
 
-    <button class="cruise-btn" id="autoCruiseBtn">啟動全自動連續巡航導覽</button>
-
-    <div class="btn-group">
-        <button class="action-btn active" id="modeManualBtn">手動控制四舵機</button>
-        <button class="action-btn" id="modeAutoCompBtn">雙級自動重心補償</button>
+  <div class="main-grid">
+    <!-- 左側：即時姿態預覽與封包狀態 -->
+    <div class="card">
+      <div class="card-header">
+        <h2>即時雙雲台姿態預覽</h2>
+        <span class="tag tag-cyan">5 舵機同步</span>
+      </div>
+      <canvas id="tailCanvas" width="340" height="290"></canvas>
+      <div class="telemetry-box">
+        <div>BLE 封包格式: <span id="packetPreview" class="cyan-text">90,90,90,90</span></div>
+        <div>青色俯仰雙軸: <span id="dualInfo">主 90° / 副鏡像 90°</span></div>
+        <div>模式狀態: <span id="modeInfo">待機 / 鍵盤可預覽</span></div>
+      </div>
     </div>
 
-    <div id="statusBanner">
-        <b id="bannerTitle">模式說明：</b><span id="bannerText">就緒</span>
-    </div>
-
-    <div class="section-title">1. 無尾巴基準：外部身體傾斜與體型調節</div>
-    <div class="control-group">
-        <label><span>身體側傾角度 (Roll 基準偏移)</span><span class="val" id="bodyRollVal">0.0°</span></label>
-        <div class="slider-row">
-            <button class="step-btn" onclick="nudgeVal('bodyRoll', -0.5)">-</button>
-            <input type="range" id="bodyRollSlider" min="-40" max="40" step="0.5" value="0">
-            <button class="step-btn" onclick="nudgeVal('bodyRoll', 0.5)">+</button>
+    <!-- 右側：雙雲台五軸獨立與連動控制 -->
+    <div class="card">
+      <div class="card-header">
+        <h2>雲台軸向角度控制</h2>
+        <div class="preset-bar">
+          <button class="btn-preset" onclick="resetCenter()">歸零中立 (Space)</button>
+          <button id="btnCruise" class="btn-preset" onclick="toggleCruise()">自然巡航擺動 (C)</button>
+          <button class="btn-preset" onclick="applyPose(90, 65, 90, 115)">高舉警戒</button>
+          <button class="btn-preset" onclick="applyPose(90, 120, 90, 75)">放鬆下垂</button>
         </div>
-    </div>
-    <div class="control-group">
-        <label><span>身體前後傾角 (Pitch 基準偏移)</span><span class="val" id="bodyPitchVal">0.0°</span></label>
-        <div class="slider-row">
-            <button class="step-btn" onclick="nudgeVal('bodyPitch', -0.5)">-</button>
-            <input type="range" id="bodyPitchSlider" min="-35" max="35" step="0.5" value="0">
-            <button class="step-btn" onclick="nudgeVal('bodyPitch', 0.5)">+</button>
-        </div>
-    </div>
-    <div class="control-group">
-        <label><span>人物身高 / 體重 (影響質心高度)</span><span class="val" id="hwVal">170cm / 65kg</span></label>
-        <div class="slider-row">
-            <input type="range" id="heightSlider" min="140" max="200" step="1" value="170">
-            <input type="range" id="weightSlider" min="40" max="120" step="1" value="65">
-        </div>
-    </div>
+      </div>
 
-    <div class="section-title" style="color:#00f5d4;">2. 青綠色雲台一 (基座雙舵機 -> 第一截運動軸)</div>
-    <div class="control-group">
-        <label><span>舵機 1 (青綠)：基座水平 Pan 1 (A/D)</span><span class="val" id="s1Val">0.0° (PWM 90°)</span></label>
-        <div class="slider-row">
-            <button class="step-btn" onclick="nudgeServo(1, -0.5)">-</button>
-            <input type="range" id="s1Slider" min="-75" max="75" step="0.5" value="0">
-            <button class="step-btn" onclick="nudgeServo(1, 0.5)">+</button>
-        </div>
-    </div>
-    <div class="control-group">
-        <label><span>舵機 2 (青綠)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">0.0° (PWM 90°)</span></label>
-        <div class="slider-row">
-            <button class="step-btn" onclick="nudgeServo(2, -0.5)">-</button>
-            <input type="range" id="s2Slider" min="-60" max="60" step="0.5" value="0">
-            <button class="step-btn" onclick="nudgeServo(2, 0.5)">+</button>
-        </div>
-    </div>
+      <div class="gimbal-grid">
+        <!-- 青色雲台一（基座：含雙馬達並聯俯仰） -->
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong class="cyan-text">青色雲台一（基座承重）</strong>
+            <span class="tag tag-cyan">W A S D</span>
+          </div>
 
-    <div class="section-title" style="color:#f472b6;">3. 粉紅色雲台二 (中段雙舵機 -> 第二截運動軸)</div>
-    <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 3 (粉紅)：中段水平 Pan 2 (J/L)</span><span class="val" id="s3Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
-        <div class="slider-row">
-            <button class="step-btn" onclick="nudgeServo(3, -0.5)">-</button>
-            <input type="range" id="s3Slider" min="-85" max="85" step="0.5" value="0">
-            <button class="step-btn" onclick="nudgeServo(3, 0.5)">+</button>
-        </div>
-    </div>
-    <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 4 (粉紅)：中段俯仰 Tilt 2 (I/K)</span><span class="val" id="s4Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
-        <div class="slider-row">
-            <button class="step-btn" onclick="nudgeServo(4, -0.5)">-</button>
-            <input type="range" id="s4Slider" min="-80" max="80" step="0.5" value="0">
-            <button class="step-btn" onclick="nudgeServo(4, 0.5)">+</button>
-        </div>
-    </div>
-
-    <div class="control-group">
-        <label><span>第一截 / 第二截運動軸長度</span><span class="val" id="armLenVal">0.70m / 0.65m</span></label>
-        <div class="slider-row">
-            <input type="range" id="arm1Slider" min="0.3" max="1.2" step="0.05" value="0.70">
-            <input type="range" id="arm2Slider" min="0.3" max="1.2" step="0.05" value="0.65">
-        </div>
-    </div>
-
-    <div id="bleStatusBadge">首次配對：請按空白鍵或點擊此藍色框</div>
-</div>
-
-<div id="camera-panel">
-    <div class="cam-title">自由觀察視角 (滑鼠左鍵旋轉 / 滾輪縮放)</div>
-    <div class="cam-grid">
-        <button onclick="setCameraView('front', this)">正面視角</button>
-        <button onclick="setCameraView('back', this)">背面視角</button>
-        <button onclick="setCameraView('top', this)">俯視視角</button>
-        <button onclick="setCameraView('left', this)">左側視角</button>
-        <button onclick="setCameraView('right', this)">右側視角</button>
-        <button onclick="setCameraView('iso', this)" class="active">預設斜角</button>
-    </div>
-</div>
-
-<div id="right-math-panel">
-    <div class="math-header">
-        <span>即時重心 (CoM) 與計算過程</span>
-        <span id="stabilityTag" style="color:#00f5d4;">狀態：穩定</span>
-    </div>
-
-    <div class="compare-grid">
-        <div class="stat-card">
-            <div class="st-label">無尾巴輔助重心偏移</div>
-            <div class="st-val" id="noTailOffsetVal" style="color:#f87171;">0.00 cm</div>
-            <div class="st-label" id="noTailTorqueVal">傾倒力矩: 0.0 N·m</div>
-        </div>
-        <div class="stat-card with-tail">
-            <div class="st-label">雙雲台尾巴補償後偏移</div>
-            <div class="st-val" id="withTailOffsetVal" style="color:#facc15;">0.00 cm</div>
-            <div class="st-label" id="netTorqueVal">淨剩餘力矩: 0.0 N·m</div>
-        </div>
-    </div>
-
-    <div class="formula-box" id="mathProcessBox">
-        載入物理計算引擎中...
-    </div>
-</div>
-
-<div id="wasd-hud">
-    <div class="hud-top">
-        <span>雙雲台鍵盤控制 (空白鍵全部歸零 / Shift微調)</span>
-        <button id="fineModeBtn">步進：粗調 (2.0°)</button>
-    </div>
-    <div class="dual-pad">
-        <div class="pad-group">
-            <div class="pad-label" style="color:#00f5d4;">青綠雲台一 (基座雙舵機)</div>
-            <div class="key-row">
-                <div class="key-cap" id="key-w" data-key="w">W<span>Tilt1+</span></div>
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>水平旋轉 Pan 1 <span class="pin">(GPIO 18)</span></span>
+              <span id="valP1" class="angle-val cyan-text">90°</span>
             </div>
-            <div class="key-row">
-                <div class="key-cap" id="key-a" data-key="a">A<span>Pan1-</span></div>
-                <div class="key-cap" id="key-s" data-key="s">S<span>Tilt1-</span></div>
-                <div class="key-cap" id="key-d" data-key="d">D<span>Pan1+</span></div>
+            <input type="range" id="sliderP1" min="10" max="170" value="90" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>主俯仰 Tilt 2-1 <span class="pin">(GPIO 19)</span></span>
+              <span id="valT1" class="angle-val cyan-text">90°</span>
             </div>
+            <input type="range" id="sliderT1" min="20" max="160" value="90" />
+            <div class="mirror-indicator">
+              <span>副俯仰 Tilt 2-2 鏡像 <span class="pin">(GPIO 27)</span></span>
+              <strong id="valT1Mirror" class="cyan-text">90°</strong>
+            </div>
+          </div>
         </div>
-        <div class="pad-group">
-            <div class="pad-label" style="color:#f472b6;">粉紅雲台二 (中段雙舵機)</div>
-            <div class="key-row">
-                <div class="key-cap" id="key-i" data-key="i">I<span>Tilt2+</span></div>
+
+        <!-- 粉色雲台二（中段延伸） -->
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong class="pink-text">粉色雲台二（中段折展）</strong>
+            <span class="tag tag-pink">I J K L</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>中段水平 Pan 2 <span class="pin">(GPIO 25)</span></span>
+              <span id="valP2" class="angle-val pink-text">90°</span>
             </div>
-            <div class="key-row">
-                <div class="key-cap" id="key-j" data-key="j">J<span>Pan2-</span></div>
-                <div class="key-cap" id="key-k" data-key="k">K<span>Tilt2-</span></div>
-                <div class="key-cap" id="key-l" data-key="l">L<span>Pan2+</span></div>
+            <input type="range" id="sliderP2" class="pink-range" min="10" max="170" value="90" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>中段俯仰 Tilt 2 <span class="pin">(GPIO 26)</span></span>
+              <span id="valT2" class="angle-val pink-text">90°</span>
             </div>
+            <input type="range" id="sliderT2" class="pink-range" min="15" max="165" value="90" />
+          </div>
         </div>
+      </div>
+
+      <div class="key-hints">
+        <span><kbd>A</kbd><kbd>D</kbd> 基座左右</span>
+        <span><kbd>W</kbd><kbd>S</kbd> 基座雙馬達上下</span>
+        <span><kbd>J</kbd><kbd>L</kbd> 中段左右</span>
+        <span><kbd>I</kbd><kbd>K</kbd> 中段上下</span>
+        <span><kbd>Space</kbd> 全部歸零 90°</span>
+        <span><kbd>C</kbd> 開關自然巡航</span>
+      </div>
     </div>
-</div>
+  </div>
 
-<div id="legend-bar">
-    <div><span class="dot" style="background:#ef4444;"></span>無尾巴質心</div>
-    <div><span class="dot" style="background:#facc15;"></span>含尾巴總質心</div>
-    <div><span class="dot" style="background:#00f5d4;"></span>青綠雲台一 (一級定位)</div>
-    <div><span class="dot" style="background:#f472b6;"></span>粉紅雲台二 (二級獨立折展)</div>
-</div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-
-<script>
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x111526, 0.02);
-
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
-    let camAngleY = 0.48;
-    let camAngleX = 0.34;
-    let camDist = 5.3;
-
-    function updateCameraPosition() {
-        camera.position.x = camDist * Math.sin(camAngleY) * Math.cos(camAngleX);
-        camera.position.y = 1.05 + camDist * Math.sin(camAngleX);
-        camera.position.z = camDist * Math.cos(camAngleY) * Math.cos(camAngleX);
-        camera.lookAt(0, 1.0, 0);
-    }
-    updateCameraPosition();
-
-    window.setCameraView = function(view, btnEl) {
-        document.querySelectorAll('#camera-panel button').forEach(b => b.classList.remove('active'));
-        if (btnEl) btnEl.classList.add('active');
-        switch(view) {
-            case 'front': camAngleY = 0; camAngleX = 0.12; camDist = 5.0; break;
-            case 'back':  camAngleY = Math.PI; camAngleX = 0.18; camDist = 5.0; break;
-            case 'left':  camAngleY = -Math.PI / 2; camAngleX = 0.15; camDist = 5.0; break;
-            case 'right': camAngleY = Math.PI / 2; camAngleX = 0.15; camDist = 5.0; break;
-            case 'top':   camAngleY = 0; camAngleX = 1.48; camDist = 5.8; break;
-            case 'iso':   camAngleY = 0.48; camAngleX = 0.34; camDist = 5.3; break;
-        }
-        updateCameraPosition();
-    };
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    document.body.appendChild(renderer.domElement);
-
-    let isDragging = false, prevX = 0, prevY = 0;
-    renderer.domElement.addEventListener('mousedown', (e) => { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
-    window.addEventListener('mouseup', () => isDragging = false);
-    window.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
-        camAngleY -= (e.clientX - prevX) * 0.01;
-        camAngleX = THREE.MathUtils.clamp(camAngleX + (e.clientY - prevY) * 0.01, -0.05, 1.52);
-        prevX = e.clientX; prevY = e.clientY;
-        updateCameraPosition();
-    });
-    renderer.domElement.addEventListener('wheel', (e) => {
-        camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.005, 2.2, 11.0);
-        updateCameraPosition();
-    });
-
-    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
-    dirLight.position.set(5, 12, 7);
-    scene.add(dirLight);
-    scene.add(new THREE.GridHelper(14, 14, 0x38bdf8, 0x1e293b));
-
-    const staticGrayMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65, metalness: 0.25 });
-    const darkGrayMat   = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7, metalness: 0.3 });
-    const servoBodyMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
-    const gimbalFrameMat= new THREE.MeshStandardMaterial({ color: 0x00f5d4, roughness: 0.3, metalness: 0.5 });
-    const pinkServoMat  = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x4a0e2e, roughness: 0.25, metalness: 0.4 });
-    const movingAxisMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.6 });
-    const counterMassMat= new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.5 });
-
-    const charRoot = new THREE.Group();
-    charRoot.position.set(-1.2, 0, 0);
-    scene.add(charRoot);
-
-    const baseAxisLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 2.5, 0)]),
-        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45 })
-    );
-    charRoot.add(baseAxisLine);
-
-    const bodyPivot = new THREE.Group();
-    charRoot.add(bodyPivot);
-
-    function createShirtTexture() {
-        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#f5f2e9'; ctx.fillRect(0, 0, 256, 256);
-        ctx.fillStyle = '#f9c74f'; ctx.fillRect(78, 55, 100, 72);
-        ctx.strokeStyle = '#d62828'; ctx.lineWidth = 3; ctx.strokeRect(78, 55, 100, 72);
-        ctx.fillStyle = '#d62828'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('NB 574', 100, 98);
-        return new THREE.CanvasTexture(c);
-    }
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x18181c });
-    const shirtFrontMat = new THREE.MeshStandardMaterial({ map: createShirtTexture() });
-    const shirtPlainMat = new THREE.MeshStandardMaterial({ color: 0xf5f2e9 });
-    const shortsMat = new THREE.MeshStandardMaterial({ color: 0x26282c });
-    const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8f9fa });
-
-    const leftLeg = new THREE.Group(), rightLeg = new THREE.Group();
-    [leftLeg, rightLeg].forEach((g, idx) => {
-        const s = idx === 0 ? -1 : 1;
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.35, 14), shortsMat); p.position.y = 0.60; g.add(p);
-        const cf = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.25, 14), skinMat); cf.position.y = 0.31; g.add(cf);
-        const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.088, 0.18, 14), sockMat); sk.position.y = 0.10; g.add(sk);
-        const ft = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.28), sockMat); ft.position.set(0, 0.03, 0.06); g.add(ft);
-        g.position.x = s * 0.18;
-    });
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.86, 0.36), [shirtPlainMat, shirtPlainMat, shirtPlainMat, shirtPlainMat, shirtFrontMat, shirtPlainMat]);
-    torso.position.y = 1.20;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.44, 0.40), [skinMat, skinMat, hairMat, skinMat, skinMat, hairMat]);
-    head.position.y = 1.92;
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.43), hairMat);
-    hair.position.set(0, 2.08, 0.01);
-    bodyPivot.add(leftLeg, rightLeg, torso, head, hair);
-
-    const noTailComSphere = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-    scene.add(noTailComSphere);
-    const noTailProjLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-        new THREE.LineBasicMaterial({ color: 0xef4444 })
-    );
-    scene.add(noTailProjLine);
-
-    const totalComSphere = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-    scene.add(totalComSphere);
-    const totalProjLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-        new THREE.LineBasicMaterial({ color: 0xfacc15 })
-    );
-    scene.add(totalProjLine);
-
-    const tailSystemRoot = new THREE.Group();
-    tailSystemRoot.position.set(1.2, 0, 0.3);
-    scene.add(tailSystemRoot);
-
-    const staticBaseBox = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 0.85), staticGrayMat);
-    staticBaseBox.position.y = 0.07;
-    tailSystemRoot.add(staticBaseBox);
-
-    const staticPillarBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.82, 0.22), darkGrayMat);
-    staticPillarBox.position.y = 0.55;
-    tailSystemRoot.add(staticPillarBox);
-
-    const staticTopPlatform = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.52), staticGrayMat);
-    staticTopPlatform.position.set(0, 1.02, 0.04);
-    tailSystemRoot.add(staticTopPlatform);
-
-    const staticRearBlock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.22), darkGrayMat);
-    staticRearBlock.position.set(0, 1.20, 0.18);
-    tailSystemRoot.add(staticRearBlock);
-
-    function createServoModel(colorHex) {
-        const g = new THREE.Group();
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), servoBodyMat);
-        const cap  = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.15), new THREE.MeshStandardMaterial({ color: colorHex }));
-        cap.position.y = 0.09;
-        g.add(body, cap);
-        return g;
-    }
-
-    const servo1Mesh = createServoModel(0x00f5d4);
-    servo1Mesh.position.set(0, 1.17, -0.08);
-    tailSystemRoot.add(servo1Mesh);
-
-    const gimbal1PanGroup = new THREE.Group();
-    gimbal1PanGroup.position.set(0, 1.28, -0.08);
-    tailSystemRoot.add(gimbal1PanGroup);
-
-    const g1Bracket = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.16), gimbalFrameMat);
-    g1Bracket.position.y = 0.06;
-    gimbal1PanGroup.add(g1Bracket);
-
-    const servo2Mesh = createServoModel(0x38bdf8);
-    servo2Mesh.rotation.z = Math.PI / 2;
-    servo2Mesh.position.set(0.16, 0.08, 0);
-    gimbal1PanGroup.add(servo2Mesh);
-
-    const gimbal1TiltGroup = new THREE.Group();
-    gimbal1TiltGroup.position.set(0, 0.08, 0);
-    gimbal1PanGroup.add(gimbal1TiltGroup);
-
-    const arm1Mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.70, 16), movingAxisMat);
-    arm1Mesh.rotation.x = Math.PI / 2;
-    arm1Mesh.position.set(0, 0, -0.35);
-    gimbal1TiltGroup.add(arm1Mesh);
-
-    const gimbal2Root = new THREE.Group();
-    gimbal2Root.position.set(0, 0, -0.70);
-    gimbal1TiltGroup.add(gimbal2Root);
-
-    const servo3Mesh = createServoModel(0xf472b6);
-    gimbal2Root.add(servo3Mesh);
-
-    const gimbal2PanGroup = new THREE.Group();
-    gimbal2Root.add(gimbal2PanGroup);
-
-    const pinkBracket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.22), pinkServoMat);
-    gimbal2PanGroup.add(pinkBracket);
-    const pinkWingL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.14), pinkServoMat);
-    pinkWingL.position.set(-0.18, 0.04, -0.05);
-    const pinkWingR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.14), pinkServoMat);
-    pinkWingR.position.set(0.18, 0.04, -0.05);
-    gimbal2PanGroup.add(pinkWingL, pinkWingR);
-
-    // 統一改為粉色雲台俯仰舵機
-    const servo4Mesh = createServoModel(0xf472b6);
-    servo4Mesh.rotation.z = Math.PI / 2;
-    servo4Mesh.position.set(0.18, 0, 0);
-    gimbal2PanGroup.add(servo4Mesh);
-
-    const gimbal2TiltGroup = new THREE.Group();
-    gimbal2PanGroup.add(gimbal2TiltGroup);
-
-    const arm2Mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.65, 16), movingAxisMat);
-    arm2Mesh.rotation.x = Math.PI / 2;
-    arm2Mesh.position.set(0, 0, -0.325);
-    gimbal2TiltGroup.add(arm2Mesh);
-
-    const tipMassMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.18), counterMassMat);
-    tipMassMesh.position.set(0, 0, -0.65);
-    gimbal2TiltGroup.add(tipMassMesh);
-
-    const state = {
-        bodyRoll: 0,
-        bodyPitch: 0,
-        heightCm: 170,
-        weightKg: 65,
-        s1: 0,
-        s2: 0,
-        s3: 0,
-        s4: 0,
-        arm1Len: 0.70,
-        arm2Len: 0.65,
-        autoComp: false,
-        autoCruise: true,
-        fineMode: false
-    };
-
-    const keys = {};
-    function stopAutoModes() {
-        state.autoCruise = false;
-        state.autoComp = false;
-        updateModeBtns();
-    }
-
-    function resetAllToZero() {
-        stopAutoModes();
-        state.bodyRoll = 0; state.bodyPitch = 0;
-        state.s1 = 0; state.s2 = 0; state.s3 = 0; state.s4 = 0;
-        syncUI();
-    }
-
-    window.addEventListener('keydown', (e) => {
-        if (e.code === 'Space') {
-            e.preventDefault();
-            resetAllToZero();
-            ensureAutoBLE();
-            return;
-        }
-        const k = e.key.toLowerCase();
-        if (k === 'shift') { setFineMode(true); return; }
-        if (['w','a','s','d','i','j','k','l'].includes(k)) {
-            stopAutoModes();
-            ensureAutoBLE();
-            keys[k] = true;
-            const el = document.getElementById('key-' + k);
-            if (el) el.classList.add('pressed');
-        }
-    });
-    window.addEventListener('keyup', (e) => {
-        const k = e.key.toLowerCase();
-        if (k === 'shift') { setFineMode(false); return; }
-        if (keys[k]) {
-            keys[k] = false;
-            const el = document.getElementById('key-' + k);
-            if (el) el.classList.remove('pressed');
-        }
-    });
-
-    document.querySelectorAll('.key-cap').forEach(btn => {
-        const k = btn.dataset.key;
-        const on = (e) => { e.preventDefault(); stopAutoModes(); ensureAutoBLE(); keys[k] = true; btn.classList.add('pressed'); };
-        const off = () => { keys[k] = false; btn.classList.remove('pressed'); };
-        btn.addEventListener('mousedown', on);
-        btn.addEventListener('mouseup', off);
-        btn.addEventListener('mouseleave', off);
-        btn.addEventListener('touchstart', on);
-        btn.addEventListener('touchend', off);
-    });
-
-    function setFineMode(isFine) {
-        state.fineMode = isFine;
-        const btn = document.getElementById('fineModeBtn');
-        btn.classList.toggle('active', isFine);
-        btn.innerText = isFine ? "步進：精細微調 (0.2°)" : "步進：粗調 (2.0°)";
-    }
-    document.getElementById('fineModeBtn').onclick = () => setFineMode(!state.fineMode);
-
-    window.nudgeVal = function(prop, delta) {
-        state.autoCruise = false;
-        updateModeBtns();
-        state[prop] = THREE.MathUtils.clamp(state[prop] + delta, prop === 'bodyRoll' ? -40 : -35, prop === 'bodyRoll' ? 40 : 35);
-        syncUI();
-    };
-    window.nudgeServo = function(idx, delta) {
-        stopAutoModes();
-        const limits = { 1: 75, 2: 60, 3: 85, 4: 80 };
-        const key = 's' + idx;
-        state[key] = THREE.MathUtils.clamp(state[key] + delta, -limits[idx], limits[idx]);
-        syncUI();
-    };
-
-    function updateModeBtns() {
-        const cruiseBtn = document.getElementById('autoCruiseBtn');
-        const banner = document.getElementById('statusBanner');
-        const bTitle = document.getElementById('bannerTitle');
-        const bText = document.getElementById('bannerText');
-
-        cruiseBtn.classList.toggle('active', state.autoCruise);
-        cruiseBtn.innerText = state.autoCruise ? "全自動連續巡航導覽中 (點擊停止)" : "啟動全自動連續巡航導覽";
-
-        document.getElementById('modeManualBtn').classList.toggle('active', !state.autoComp && !state.autoCruise);
-        document.getElementById('modeAutoCompBtn').classList.toggle('active', state.autoComp && !state.autoCruise);
-
-        if (state.autoCruise) {
-            banner.style.display = "block";
-            bTitle.innerText = "全自動巡航導覽：";
-            bTitle.style.color = "#f472b6";
-        } else if (state.autoComp) {
-            banner.style.display = "block";
-            bTitle.innerText = "雙級獨立重心補償：";
-            bTitle.style.color = "#00f5d4";
-            bText.innerText = "青綠雲台負責一級方向定位，粉紅雲台獨立計算剩餘力矩誤差並進行二級折展修正。";
-        } else {
-            banner.style.display = "none";
-        }
-    }
-
-    document.getElementById('autoCruiseBtn').onclick = () => {
-        state.autoCruise = !state.autoCruise;
-        if (state.autoCruise) state.autoComp = false;
-        updateModeBtns();
-    };
-
-    document.getElementById('modeManualBtn').onclick = () => { stopAutoModes(); };
-    document.getElementById('modeAutoCompBtn').onclick = () => {
-        state.autoCruise = false;
-        state.autoComp = true;
-        if (Math.abs(state.bodyRoll) < 0.5 && Math.abs(state.bodyPitch) < 0.5) {
-            state.bodyRoll = 22.0;
-        }
-        updateModeBtns();
-        syncUI();
-    };
-    document.getElementById('resetBtn').onclick = resetAllToZero;
-
-    document.getElementById('bodyRollSlider').oninput = (e) => { state.autoCruise = false; updateModeBtns(); state.bodyRoll = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('bodyPitchSlider').oninput = (e) => { state.autoCruise = false; updateModeBtns(); state.bodyPitch = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('heightSlider').oninput = (e) => { state.heightCm = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('weightSlider').oninput = (e) => { state.weightKg = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s1Slider').oninput = (e) => { stopAutoModes(); state.s1 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s2Slider').oninput = (e) => { stopAutoModes(); state.s2 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s3Slider').oninput = (e) => { stopAutoModes(); state.s3 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s4Slider').oninput = (e) => { stopAutoModes(); state.s4 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('arm1Slider').oninput = (e) => { state.arm1Len = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('arm2Slider').oninput = (e) => { state.arm2Len = parseFloat(e.target.value); syncUI(); };
-
-    function syncUI() {
-        document.getElementById('bodyRollSlider').value = state.bodyRoll;
-        document.getElementById('bodyPitchSlider').value = state.bodyPitch;
-        document.getElementById('bodyRollVal').innerText = state.bodyRoll.toFixed(1) + '°';
-        document.getElementById('bodyPitchVal').innerText = state.bodyPitch.toFixed(1) + '°';
-        document.getElementById('hwVal').innerText = `${state.heightCm}cm / ${state.weightKg}kg`;
-
-        document.getElementById('s1Slider').value = state.s1;
-        document.getElementById('s2Slider').value = state.s2;
-        document.getElementById('s3Slider').value = state.s3;
-        document.getElementById('s4Slider').value = state.s4;
-
-        document.getElementById('s1Val').innerText = `${state.s1.toFixed(1)}° (PWM ${Math.round(90 + state.s1)}°)`;
-        document.getElementById('s2Val').innerText = `${state.s2.toFixed(1)}° (PWM ${Math.round(90 + state.s2)}°)`;
-        document.getElementById('s3Val').innerText = `${state.s3.toFixed(1)}° (PWM ${Math.round(90 + state.s3)}°)`;
-        document.getElementById('s4Val').innerText = `${state.s4.toFixed(1)}° (PWM ${Math.round(90 + state.s4)}°)`;
-
-        document.getElementById('armLenVal').innerText = `${state.arm1Len.toFixed(2)}m / ${state.arm2Len.toFixed(2)}m`;
-
-        const hScale = state.heightCm / 170;
-        const wScale = 0.8 + ((state.weightKg - 40) / 80) * 0.5;
-        bodyPivot.scale.set(wScale, hScale, wScale);
-
-        arm1Mesh.scale.y = state.arm1Len / 0.70;
-        arm1Mesh.position.z = -state.arm1Len / 2;
-        gimbal2Root.position.z = -state.arm1Len;
-
-        arm2Mesh.scale.y = state.arm2Len / 0.65;
-        arm2Mesh.position.z = -state.arm2Len / 2;
-        tipMassMesh.position.z = -state.arm2Len;
-    }
-    updateModeBtns();
-    syncUI();
-
-    // ================= 6. ESP-32S 藍牙背景自動連線與重連 =================
+  <script>
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
     let bleDevice = null;
     let bleCharacteristic = null;
-    let bleConnecting = false;
-    let lastBleTime = 0;
+    let isConnected = false;
+    let isWriting = false;
 
-    const bleBadge = document.getElementById('bleStatusBadge');
+    // 目標與平滑角度
+    let target = { p1: 90, t1: 90, p2: 90, t2: 90 };
+    let current = { p1: 90, t1: 90, p2: 90, t2: 90 };
+    let lastSentStr = "";
 
-    function updateBleBadge(text, connected) {
-        bleBadge.innerText = text;
-        bleBadge.classList.toggle('connected', connected);
-    }
+    let cruiseMode = false;
+    let cruisePhase = 0;
+    const keysPressed = {};
 
-    async function connectToDevice(device) {
-        if (bleConnecting || (device.gatt && device.gatt.connected && bleCharacteristic)) return;
-        bleConnecting = true;
-        try {
-            updateBleBadge("ESP-32S 藍牙連線中...", false);
-            const server = await device.gatt.connect();
-            const service = await server.getPrimaryService(SERVICE_UUID);
-            bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
-            bleDevice = device;
-            device.ongattserverdisconnected = () => {
-                bleCharacteristic = null;
-                updateBleBadge("ESP-32S 斷線，背景自動重連中...", false);
-                setTimeout(() => connectToDevice(device), 1500);
-            };
-            updateBleBadge("ESP-32S 藍牙已自動連線 (四軸同步)", true);
-        } catch (e) {
-            bleCharacteristic = null;
-            updateBleBadge("連線失敗，點擊此處或按空白鍵重試", false);
-        } finally {
-            bleConnecting = false;
-        }
-    }
+    // DOM 元素
+    const btnConnect = document.getElementById("btnConnect");
+    const btnDisconnect = document.getElementById("btnDisconnect");
+    const statusBadge = document.getElementById("statusBadge");
+    const statusText = document.getElementById("statusText");
+    const btnCruise = document.getElementById("btnCruise");
 
-    async function autoInitBLE() {
-        if (!navigator.bluetooth) {
-            updateBleBadge("此瀏覽器不支援網頁藍牙 (請改用 Chrome 或 Edge)", false);
-            return;
-        }
-        if (navigator.bluetooth.getDevices) {
-            try {
-                const devices = await navigator.bluetooth.getDevices();
-                const target = devices.find(d => d.name && d.name.includes('ESP32'));
-                if (target) {
-                    await connectToDevice(target);
-                    return;
-                }
-            } catch (e) {}
-        }
-        updateBleBadge("首次配對：請按空白鍵或點擊此藍色框", false);
-    }
-    autoInitBLE();
+    const sliderP1 = document.getElementById("sliderP1");
+    const sliderT1 = document.getElementById("sliderT1");
+    const sliderP2 = document.getElementById("sliderP2");
+    const sliderT2 = document.getElementById("sliderT2");
 
-    async function ensureAutoBLE() {
-        if (bleCharacteristic || bleConnecting || !navigator.bluetooth) return;
-        if (navigator.bluetooth.getDevices) {
-            const devices = await navigator.bluetooth.getDevices();
-            const target = devices.find(d => d.name && d.name.includes('ESP32'));
-            if (target) { connectToDevice(target); return; }
-        }
-        try {
-            const device = await navigator.bluetooth.requestDevice({
-                acceptAllDevices: true,
-                optionalServices: [SERVICE_UUID]
-            });
-            await connectToDevice(device);
-        } catch (e) {
-            updateBleBadge("未選取裝置 (按空白鍵或點此重試)", false);
-        }
-    }
+    const valP1 = document.getElementById("valP1");
+    const valT1 = document.getElementById("valT1");
+    const valT1Mirror = document.getElementById("valT1Mirror");
+    const valP2 = document.getElementById("valP2");
+    const valT2 = document.getElementById("valT2");
 
-    bleBadge.addEventListener('click', ensureAutoBLE);
+    const packetPreview = document.getElementById("packetPreview");
+    const dualInfo = document.getElementById("dualInfo");
+    const modeInfo = document.getElementById("modeInfo");
+    const canvas = document.getElementById("tailCanvas");
+    const ctx = canvas.getContext("2d");
 
-    async function sendFourServosBLE(p1, t1, p2, t2) {
-        if (!bleCharacteristic) return;
-        const now = Date.now();
-        if (now - lastBleTime < 60) return;
-        lastBleTime = now;
-        try {
-            const msg = `${p1},${t1},${p2},${t2}`;
-            await bleCharacteristic.writeValueWithoutResponse(new TextEncoder().encode(msg));
-        } catch (e) {}
-    }
+    // 滑桿事件綁定
+    sliderP1.addEventListener("input", () => { cruiseMode = false; updateCruiseBtn(); target.p1 = Number(sliderP1.value); });
+    sliderT1.addEventListener("input", () => { cruiseMode = false; updateCruiseBtn(); target.t1 = Number(sliderT1.value); });
+    sliderP2.addEventListener("input", () => { cruiseMode = false; updateCruiseBtn(); target.p2 = Number(sliderP2.value); });
+    sliderT2.addEventListener("input", () => { cruiseMode = false; updateCruiseBtn(); target.t2 = Number(sliderT2.value); });
 
-    const g = 9.81;
-    const clock = new THREE.Clock();
-
-    function animate() {
-        requestAnimationFrame(animate);
-        const t = clock.getElapsedTime();
-
-        const step = state.fineMode ? 0.2 : 2.0;
-        let changed = false;
-
-        if (keys.a) { state.s1 = THREE.MathUtils.clamp(state.s1 - step, -75, 75); changed = true; }
-        if (keys.d) { state.s1 = THREE.MathUtils.clamp(state.s1 + step, -75, 75); changed = true; }
-        if (keys.w) { state.s2 = THREE.MathUtils.clamp(state.s2 + step, -60, 60); changed = true; }
-        if (keys.s) { state.s2 = THREE.MathUtils.clamp(state.s2 - step, -60, 60); changed = true; }
-        if (keys.j) { state.s3 = THREE.MathUtils.clamp(state.s3 - step, -85, 85); changed = true; }
-        if (keys.l) { state.s3 = THREE.MathUtils.clamp(state.s3 + step, -85, 85); changed = true; }
-        if (keys.i) { state.s4 = THREE.MathUtils.clamp(state.s4 + step, -80, 80); changed = true; }
-        if (keys.k) { state.s4 = THREE.MathUtils.clamp(state.s4 - step, -80, 80); changed = true; }
-
-        const mBody = state.weightKg;
-        const hComBody = (state.heightCm / 100) * 0.56;
-        const rollRad = THREE.MathUtils.degToRad(state.bodyRoll);
-        const pitchRad = THREE.MathUtils.degToRad(state.bodyPitch);
-        const xBody = hComBody * Math.sin(rollRad);
-        const yBody = hComBody * Math.cos(rollRad) * Math.cos(pitchRad);
-        const zBody = hComBody * Math.sin(pitchRad);
-
-        if (state.autoCruise) {
-            const cycle = t % 24;
-            const bText = document.getElementById('bannerText');
-
-            if (cycle < 6) {
-                bText.innerText = "階段 1/4 — 左右側傾波浪平衡 (青綠+粉紅雙雲台協同擺動)";
-                state.bodyRoll = Math.sin(t * 1.4) * 24;
-                state.bodyPitch = Math.cos(t * 0.7) * 5;
-            } else if (cycle < 12) {
-                bText.innerText = "階段 2/4 — 粉紅雲台二(Pan2/Tilt2)獨立掃描與第二軸折展";
-                state.bodyRoll = Math.sin(t * 0.9) * 14;
-                state.bodyPitch = Math.sin(t * 1.1) * 12;
-            } else if (cycle < 18) {
-                bText.innerText = "階段 3/4 — 前後俯仰重心拉回 (雙雲台 S 型力臂延伸)";
-                state.bodyRoll = Math.cos(t * 0.8) * 8;
-                state.bodyPitch = Math.sin(t * 1.3) * 20;
-            } else {
-                bText.innerText = "階段 4/4 — 八字形全向動態平衡巡航";
-                state.bodyRoll = Math.sin(t * 1.2) * 22;
-                state.bodyPitch = Math.sin(t * 2.4) * 14;
-            }
-
-            const targetS1 = THREE.MathUtils.clamp(-state.bodyRoll * 1.05, -75, 75);
-            const targetS3 = THREE.MathUtils.clamp(-state.bodyRoll * 1.55 + Math.sin(t * 1.9) * 24, -85, 85);
-            const targetS2 = THREE.MathUtils.clamp(-state.bodyPitch * 1.1 + Math.abs(state.bodyRoll) * 0.3, -60, 60);
-            const targetS4 = THREE.MathUtils.clamp(state.bodyPitch * 1.45 + Math.cos(t * 1.6) * 16, -80, 80);
-
-            state.s1 += (targetS1 - state.s1) * 0.14;
-            state.s2 += (targetS2 - state.s2) * 0.14;
-            state.s3 += (targetS3 - state.s3) * 0.16;
-            state.s4 += (targetS4 - state.s4) * 0.16;
-            changed = true;
-        } else if (state.autoComp) {
-            const armRatio1 = 0.70 / state.arm1Len;
-            const targetS1 = THREE.MathUtils.clamp(-state.bodyRoll * 0.95 * armRatio1, -75, 75);
-            const targetS2 = THREE.MathUtils.clamp(-state.bodyPitch * 0.90 * armRatio1 + Math.abs(state.bodyRoll) * 0.25, -60, 60);
-
-            state.s1 += (targetS1 - state.s1) * 0.12;
-            state.s2 += (targetS2 - state.s2) * 0.12;
-
-            const residualRollErr  = state.bodyRoll + (state.s1 * 0.52);
-            const residualPitchErr = state.bodyPitch + (state.s2 * 0.48);
-
-            const armRatio2 = 0.65 / state.arm2Len;
-            const activeTrimPan  = Math.sin(t * 2.2) * 5.5;
-            const activeTrimTilt = Math.cos(t * 1.8) * 4.5;
-
-            const targetS3 = THREE.MathUtils.clamp(-residualRollErr * 2.35 * armRatio2 - state.s1 * 0.35 + activeTrimPan, -85, 85);
-            const targetS4 = THREE.MathUtils.clamp(residualPitchErr * 2.10 * armRatio2 - state.s2 * 0.45 + activeTrimTilt, -80, 80);
-
-            state.s3 += (targetS3 - state.s3) * 0.20;
-            state.s4 += (targetS4 - state.s4) * 0.20;
-            changed = true;
-        }
-
-        if (changed) syncUI();
-
-        gimbal1PanGroup.rotation.y  = THREE.MathUtils.degToRad(state.s1);
-        gimbal1TiltGroup.rotation.x = THREE.MathUtils.degToRad(state.s2);
-        gimbal2PanGroup.rotation.y  = THREE.MathUtils.degToRad(state.s3);
-        gimbal2TiltGroup.rotation.x = THREE.MathUtils.degToRad(state.s4);
-
-        bodyPivot.rotation.z = -THREE.MathUtils.degToRad(state.bodyRoll);
-        bodyPivot.rotation.x = THREE.MathUtils.degToRad(state.bodyPitch);
-
-        const noTailOffsetM = Math.hypot(xBody, zBody);
-        const noTailTorque = mBody * g * noTailOffsetM;
-
-        noTailComSphere.position.set(-1.2 + xBody, yBody, zBody);
-        noTailProjLine.geometry.setFromPoints([
-            new THREE.Vector3(-1.2 + xBody, yBody, zBody),
-            new THREE.Vector3(-1.2 + xBody, 0.01, zBody)
-        ]);
-
-        const m1 = 4.0;
-        const m2 = 4.5;
-        const mTotal = mBody + m1 + m2;
-
-        const scaleFactor = 3.2;
-        const yaw1 = THREE.MathUtils.degToRad(state.s1);
-        const pit1 = THREE.MathUtils.degToRad(state.s2);
-        const yaw2 = THREE.MathUtils.degToRad(state.s1 + state.s3);
-        const pit2 = THREE.MathUtils.degToRad(state.s2 + state.s4);
-
-        const dx1 = (state.arm1Len * 0.5 * scaleFactor) * Math.sin(yaw1) * Math.cos(pit1);
-        const dy1 = (state.arm1Len * 0.5 * scaleFactor) * Math.sin(pit1);
-        const dz1 = -(state.arm1Len * 0.5 * scaleFactor) * Math.cos(yaw1) * Math.cos(pit1);
-
-        const dx2 = dx1 * 2 + (state.arm2Len * scaleFactor) * Math.sin(yaw2) * Math.cos(pit2);
-        const dy2 = dy1 * 2 + (state.arm2Len * scaleFactor) * Math.sin(pit2);
-        const dz2 = dz1 * 2 - (state.arm2Len * scaleFactor) * Math.cos(yaw2) * Math.cos(pit2);
-
-        const xTotal = (mBody * xBody + m1 * dx1 + m2 * dx2) / mTotal;
-        const yTotal = (mBody * yBody + m1 * (1.1 + dy1) + m2 * (1.1 + dy2)) / mTotal;
-        const zTotal = (mBody * zBody + m1 * (dz1 + 0.35) + m2 * (dz2 + 0.35)) / mTotal;
-
-        const withTailOffsetM = Math.hypot(xTotal, zTotal);
-        const netTorque = mTotal * g * withTailOffsetM;
-
-        totalComSphere.position.set(-1.2 + xTotal, Math.max(0.1, yTotal), zTotal);
-        totalProjLine.geometry.setFromPoints([
-            new THREE.Vector3(-1.2 + xTotal, Math.max(0.1, yTotal), zTotal),
-            new THREE.Vector3(-1.2 + xTotal, 0.01, zTotal)
-        ]);
-
-        document.getElementById('noTailOffsetVal').innerText = (noTailOffsetM * 100).toFixed(2) + ' cm';
-        document.getElementById('noTailTorqueVal').innerText = `傾倒力矩: ${noTailTorque.toFixed(1)} N·m`;
-
-        document.getElementById('withTailOffsetVal').innerText = (withTailOffsetM * 100).toFixed(2) + ' cm';
-        document.getElementById('netTorqueVal').innerText = `淨剩餘力矩: ${netTorque.toFixed(1)} N·m`;
-
-        const stabEl = document.getElementById('stabilityTag');
-        if (withTailOffsetM < 0.07) {
-            stabEl.innerText = "狀態：高度穩定 (質心居中)";
-            stabEl.style.color = "#00f5d4";
-        } else if (withTailOffsetM < 0.17) {
-            stabEl.innerText = "狀態：輕微偏移 (維持平衡)";
-            stabEl.style.color = "#facc15";
-        } else {
-            stabEl.innerText = "狀態：質心越界 (傾倒風險)";
-            stabEl.style.color = "#ef4444";
-        }
-
-        document.getElementById('mathProcessBox').innerHTML =
-            `<b>【1. 無尾巴基準質心計算 (紅球)】</b><br>` +
-            `• m_body = ${mBody.toFixed(1)} kg, 質心高 h = ${hComBody.toFixed(2)} m<br>` +
-            `• X_body = ${hComBody.toFixed(2)} × sin(${state.bodyRoll.toFixed(1)}°) = <span class="hl-red">${(xBody*100).toFixed(2)} cm</span><br>` +
-            `• Z_body = ${hComBody.toFixed(2)} × sin(${state.bodyPitch.toFixed(1)}°) = <span class="hl-red">${(zBody*100).toFixed(2)} cm</span><br>` +
-            `• 無尾巴傾倒力矩 τ_body = <span class="hl-red">${noTailTorque.toFixed(1)} N·m</span><br><br>` +
-            `<b>【2. 雙雲台獨立分工與力臂座標】</b><br>` +
-            `• <span class="hl-cyan">青綠雲台一 (Pan1=${state.s1.toFixed(1)}°, Tilt1=${state.s2.toFixed(1)}°)</span>: 一級定位 ΔX₁=${(dx1*100).toFixed(1)}cm<br>` +
-            `• <span class="hl-pink">粉紅雲台二 (Pan2=${state.s3.toFixed(1)}°, Tilt2=${state.s4.toFixed(1)}°)</span>: 二級折展 ΔX₂=${(dx2*100).toFixed(1)}cm<br><br>` +
-            `<b>【3. 總系統加權質心公式 (黃球)】</b><br>` +
-            `• X_total = (m_body·X_body + m₁·ΔX₁ + m₂·ΔX₂) / ${mTotal.toFixed(1)}<br>` +
-            `• X_total = <span class="hl-yellow">${(xTotal*100).toFixed(2)} cm</span> ｜ Z_total = <span class="hl-yellow">${(zTotal*100).toFixed(2)} cm</span><br>` +
-            `• 尾巴補償後偏移縮減量：<span class="hl-cyan">${((noTailOffsetM - withTailOffsetM)*100).toFixed(2)} cm</span>`;
-
-        const pwm1 = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
-        const pwm2 = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
-        const pwm3 = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
-        const pwm4 = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
-        sendFourServosBLE(pwm1, pwm2, pwm3, pwm4);
-
-        renderer.render(scene, camera);
-    }
-
-    window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+    // 鍵盤事件
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+        e.preventDefault();
+      }
+      if (k === " ") {
+        resetCenter();
+        return;
+      }
+      if (k === "c" && !e.repeat) {
+        toggleCruise();
+        return;
+      }
+      keysPressed[k] = true;
     });
 
-    animate();
-</script>
+    window.addEventListener("keyup", (e) => {
+      keysPressed[e.key.toLowerCase()] = false;
+    });
+
+    function resetCenter() {
+      cruiseMode = false;
+      updateCruiseBtn();
+      target = { p1: 90, t1: 90, p2: 90, t2: 90 };
+    }
+
+    function applyPose(p1, t1, p2, t2) {
+      cruiseMode = false;
+      updateCruiseBtn();
+      target = { p1, t1, p2, t2 };
+    }
+
+    function toggleCruise() {
+      cruiseMode = !cruiseMode;
+      updateCruiseBtn();
+    }
+
+    function updateCruiseBtn() {
+      if (cruiseMode) {
+        btnCruise.classList.add("active");
+        btnCruise.textContent = "巡航擺動中 (C)";
+      } else {
+        btnCruise.classList.remove("active");
+        btnCruise.textContent = "自然巡航擺動 (C)";
+      }
+    }
+
+    // 藍牙連線
+    btnConnect.addEventListener("click", async () => {
+      try {
+        statusText.textContent = "搜尋 ESP32-S 裝置中...";
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [
+            { services: [SERVICE_UUID] },
+            { namePrefix: "ESP32S" }
+          ],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener("gattserverdisconnected", onDisconnected);
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+        isConnected = true;
+        lastSentStr = "";
+        statusBadge.classList.add("connected");
+        statusText.textContent = "已連線：網頁五軸即時控制中";
+        btnConnect.style.display = "none";
+        btnDisconnect.style.display = "inline-block";
+        modeInfo.textContent = "藍牙即時同步 (已接管 MPU6050)";
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = "連線取消或失敗（ESP32 維持 MPU6050 平衡）";
+      }
+    });
+
+    btnDisconnect.addEventListener("click", () => {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+    });
+
+    function onDisconnected() {
+      isConnected = false;
+      bleCharacteristic = null;
+      statusBadge.classList.remove("connected");
+      statusText.textContent = "已斷線（ESP32 已切回 MPU6050 自主平衡）";
+      btnConnect.style.display = "inline-block";
+      btnDisconnect.style.display = "none";
+      modeInfo.textContent = "離線預覽 / ESP32 自主平衡中";
+    }
+
+    // 處理鍵盤連續微調與巡航波形
+    function updateControlInputs() {
+      const step = 1.8;
+      let manualInput = false;
+
+      if (keysPressed["a"]) { target.p1 = Math.max(10, target.p1 - step); manualInput = true; }
+      if (keysPressed["d"]) { target.p1 = Math.min(170, target.p1 + step); manualInput = true; }
+      if (keysPressed["w"]) { target.t1 = Math.max(20, target.t1 - step); manualInput = true; }
+      if (keysPressed["s"]) { target.t1 = Math.min(160, target.t1 + step); manualInput = true; }
+
+      if (keysPressed["j"]) { target.p2 = Math.max(10, target.p2 - step); manualInput = true; }
+      if (keysPressed["l"]) { target.p2 = Math.min(170, target.p2 + step); manualInput = true; }
+      if (keysPressed["i"]) { target.t2 = Math.max(15, target.t2 - step); manualInput = true; }
+      if (keysPressed["k"]) { target.t2 = Math.min(165, target.t2 + step); manualInput = true; }
+
+      if (manualInput && cruiseMode) {
+        cruiseMode = false;
+        updateCruiseBtn();
+      }
+
+      if (cruiseMode) {
+        cruisePhase += 0.045;
+        target.p1 = 90 + Math.sin(cruisePhase) * 32;
+        target.p2 = 90 + Math.sin(cruisePhase - 0.85) * 42;
+        target.t1 = 90 + Math.cos(cruisePhase * 2) * 10;
+        target.t2 = 90 - Math.cos(cruisePhase * 2 - 0.6) * 14;
+      }
+    }
+
+    // 繪製雙雲台俯視與側視圖
+    function drawTailVisualizer(p1, t1, p2, t2) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 分隔線
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, 145);
+      ctx.lineTo(canvas.width, 145);
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "11px sans-serif";
+      ctx.fillText("俯視圖 (水平擺動 Pan 1 & Pan 2)", 12, 18);
+      ctx.fillText("側視圖 (雙馬達並聯俯仰 Tilt 2-1/2-2 & Tilt 2)", 12, 163);
+
+      // 1. 俯視圖 (Top View)
+      const topBaseX = 75, topBaseY = 78;
+      const radP1 = ((p1 - 90) * Math.PI) / 180;
+      const radP2 = ((p1 - 90 + (p2 - 90) * 0.9) * Math.PI) / 180;
+
+      const topMidX = topBaseX + Math.cos(radP1) * 95;
+      const topMidY = topBaseY + Math.sin(radP1) * 95;
+      const topTipX = topMidX + Math.cos(radP2) * 110;
+      const topTipY = topMidY + Math.sin(radP2) * 110;
+
+      // 第一節（青色）
+      ctx.strokeStyle = "#06b6d4";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(topBaseX, topBaseY);
+      ctx.lineTo(topMidX, topMidY);
+      ctx.stroke();
+
+      // 第二節（粉色）
+      ctx.strokeStyle = "#ec4899";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(topMidX, topMidY);
+      ctx.lineTo(topTipX, topTipY);
+      ctx.stroke();
+
+      // 關節點
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(topBaseX, topBaseY, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath(); ctx.arc(topMidX, topMidY, 5, 0, Math.PI * 2); ctx.fill();
+
+      // 2. 側視圖 (Side View - 顯示雙馬達並聯連桿示意)
+      const sideBaseX = 75, sideBaseY = 225;
+      const radT1 = ((t1 - 90) * Math.PI) / 180;
+      const radT2 = ((t1 - 90 + (t2 - 90) * 0.9) * Math.PI) / 180;
+
+      const sideMidX = sideBaseX + Math.cos(radT1) * 95;
+      const sideMidY = sideBaseY + Math.sin(radT1) * 95;
+      const sideTipX = sideMidX + Math.cos(radT2) * 110;
+      const sideTipY = sideMidY + Math.sin(radT2) * 110;
+
+      // 雙馬達並聯平行連桿示意（上下兩條青色線）
+      ctx.strokeStyle = "rgba(6, 182, 212, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sideBaseX, sideBaseY - 6);
+      ctx.lineTo(sideMidX, sideMidY - 6);
+      ctx.moveTo(sideBaseX, sideBaseY + 6);
+      ctx.lineTo(sideMidX, sideMidY + 6);
+      ctx.stroke();
+
+      // 主臂（青色）
+      ctx.strokeStyle = "#06b6d4";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(sideBaseX, sideBaseY);
+      ctx.lineTo(sideMidX, sideMidY);
+      ctx.stroke();
+
+      // 中段延伸（粉色）
+      ctx.strokeStyle = "#ec4899";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(sideMidX, sideMidY);
+      ctx.lineTo(sideTipX, sideTipY);
+      ctx.stroke();
+
+      // 雙馬達基座雙圓點示意
+      ctx.fillStyle = "#06b6d4";
+      ctx.beginPath(); ctx.arc(sideBaseX, sideBaseY - 5, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath(); ctx.arc(sideBaseX, sideBaseY + 5, 4.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath(); ctx.arc(sideMidX, sideMidY, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 主迴圈 (約 60Hz 更新 UI，每 60ms 傳送一次 BLE 封包)
+    let lastBleSendTime = 0;
+
+    async function mainLoop(timestamp) {
+      updateControlInputs();
+
+      // 平滑跟隨
+      current.p1 += (target.p1 - current.p1) * 0.25;
+      current.t1 += (target.t1 - current.t1) * 0.25;
+      current.p2 += (target.p2 - current.p2) * 0.25;
+      current.t2 += (target.t2 - current.t2) * 0.25;
+
+      const p1 = Math.round(current.p1);
+      const t1 = Math.round(current.t1);
+      const t1Mirror = 180 - t1;
+      const p2 = Math.round(current.p2);
+      const t2 = Math.round(current.t2);
+
+      // 同步滑桿與數值文字
+      if (document.activeElement !== sliderP1) sliderP1.value = p1;
+      if (document.activeElement !== sliderT1) sliderT1.value = t1;
+      if (document.activeElement !== sliderP2) sliderP2.value = p2;
+      if (document.activeElement !== sliderT2) sliderT2.value = t2;
+
+      valP1.textContent = `${p1}°`;
+      valT1.textContent = `${t1}°`;
+      valT1Mirror.textContent = `${t1Mirror}°`;
+      valP2.textContent = `${p2}°`;
+      valT2.textContent = `${t2}°`;
+
+      const payloadStr = `${p1},${t1},${p2},${t2}`;
+      packetPreview.textContent = payloadStr;
+      dualInfo.textContent = `主(GPIO19): ${t1}° / 副鏡像(GPIO27): ${t1Mirror}°`;
+
+      drawTailVisualizer(p1, t1, p2, t2);
+
+      // 每 60ms 且角度有變化時傳送 BLE 封包
+      if (isConnected && bleCharacteristic && !isWriting && (timestamp - lastBleSendTime >= 60)) {
+        if (payloadStr !== lastSentStr) {
+          lastBleSendTime = timestamp;
+          lastSentStr = payloadStr;
+          isWriting = true;
+          try {
+            const encoder = new TextEncoder();
+            if (bleCharacteristic.writeValueWithoutResponse) {
+              await bleCharacteristic.writeValueWithoutResponse(encoder.encode(payloadStr));
+            } else {
+              await bleCharacteristic.writeValue(encoder.encode(payloadStr));
+            }
+          } catch (err) {
+            console.warn("BLE 寫入略過:", err);
+          } finally {
+            isWriting = false;
+          }
+        }
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    requestAnimationFrame(mainLoop);
+  </script>
 </body>
 </html>
