@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP-32S 雙雲台五舵機機械尾巴 — 雙俯仰並聯與 MPU6050 平衡模擬系統</title>
+    <title>ESP-32S 雙雲台四舵機機械尾巴 — 雙級獨立重心補償與巡航模擬系統</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -18,7 +18,7 @@
             position: absolute;
             top: 12px;
             left: 12px;
-            width: 355px;
+            width: 345px;
             max-height: calc(100vh - 24px);
             overflow-y: auto;
             background: rgba(17, 21, 38, 0.94);
@@ -45,20 +45,6 @@
         .control-group { margin-bottom: 8px; }
         label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; color: #cbd5e1; }
         label span.val { color: #00f5d4; font-weight: 700; font-family: monospace; }
-
-        .mirror-subrow {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 11px;
-            color: #94a3b8;
-            background: rgba(0, 245, 212, 0.08);
-            border: 1px dashed rgba(0, 245, 212, 0.35);
-            border-radius: 5px;
-            padding: 3px 7px;
-            margin-top: 4px;
-            font-family: monospace;
-        }
 
         .slider-row { display: flex; align-items: center; gap: 5px; }
         input[type="range"] { flex: 1; cursor: pointer; accent-color: #00f5d4; margin: 0; height: 5px; }
@@ -302,7 +288,7 @@
         #legend-bar {
             position: absolute;
             bottom: 12px;
-            left: 378px;
+            left: 368px;
             background: rgba(17, 21, 38, 0.85);
             padding: 7px 12px;
             border-radius: 8px;
@@ -319,14 +305,14 @@
 
 <div id="left-panel">
     <h3>
-        <span>ESP-32S 五舵機尾巴系統</span>
+        <span>ESP-32S 雙雲台四舵機系統</span>
         <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 9px; min-width:auto;" title="快捷鍵：空白鍵 (Space)">全部歸零 [Space]</button>
     </h3>
 
     <button class="cruise-btn" id="autoCruiseBtn">啟動全自動連續巡航導覽</button>
 
     <div class="btn-group">
-        <button class="action-btn active" id="modeManualBtn">手動控制五舵機</button>
+        <button class="action-btn active" id="modeManualBtn">手動控制四舵機</button>
         <button class="action-btn" id="modeAutoCompBtn">雙級自動重心補償</button>
     </div>
 
@@ -359,7 +345,7 @@
         </div>
     </div>
 
-    <div class="section-title" style="color:#00f5d4;">2. 青綠色雲台一 (基座三舵機：雙俯仰對向並聯)</div>
+    <div class="section-title" style="color:#00f5d4;">2. 青綠色雲台一 (基座雙舵機 -> 第一截運動軸)</div>
     <div class="control-group">
         <label><span>舵機 1 (GPIO18)：基座水平 Pan 1 (A/D)</span><span class="val" id="s1Val">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
@@ -369,15 +355,11 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span>舵機 2-1/2-2：雙馬達俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">0.0° (主 90°)</span></label>
+        <label><span>舵機 2 (GPIO19)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(2, -0.5)">-</button>
             <input type="range" id="s2Slider" min="-60" max="60" step="0.5" value="0">
             <button class="step-btn" onclick="nudgeServo(2, 0.5)">+</button>
-        </div>
-        <div class="mirror-subrow">
-            <span>主 2-1(GPIO19): <b id="pwm2_1Val" style="color:#00f5d4;">90°</b></span>
-            <span>副鏡像 2-2(GPIO27): <b id="pwm2_2Val" style="color:#38bdf8;">90°</b></span>
         </div>
     </div>
 
@@ -456,13 +438,13 @@
     </div>
     <div class="dual-pad">
         <div class="pad-group">
-            <div class="pad-label" style="color:#00f5d4;">青綠雲台一 (雙馬達俯仰並聯)</div>
+            <div class="pad-label" style="color:#00f5d4;">青綠雲台一 (基座雙舵機)</div>
             <div class="key-row">
-                <div class="key-cap" id="key-w" data-key="w">W<span>Tilt2-1/2+</span></div>
+                <div class="key-cap" id="key-w" data-key="w">W<span>Tilt1+</span></div>
             </div>
             <div class="key-row">
                 <div class="key-cap" id="key-a" data-key="a">A<span>Pan1-</span></div>
-                <div class="key-cap" id="key-s" data-key="s">S<span>Tilt2-1/2-</span></div>
+                <div class="key-cap" id="key-s" data-key="s">S<span>Tilt1-</span></div>
                 <div class="key-cap" id="key-d" data-key="d">D<span>Pan1+</span></div>
             </div>
         </div>
@@ -483,7 +465,7 @@
 <div id="legend-bar">
     <div><span class="dot" style="background:#ef4444;"></span>無尾巴質心</div>
     <div><span class="dot" style="background:#facc15;"></span>含尾巴總質心</div>
-    <div><span class="dot" style="background:#00f5d4;"></span>青綠雲台一 (雙俯仰對向並聯)</div>
+    <div><span class="dot" style="background:#00f5d4;"></span>青綠雲台一 (一級定位)</div>
     <div><span class="dot" style="background:#f472b6;"></span>粉紅雲台二 (二級獨立折展)</div>
 </div>
 
@@ -656,16 +638,10 @@
     g1Bracket.position.y = 0.06;
     gimbal1PanGroup.add(g1Bracket);
 
-    // 青色雲台一：左側副俯仰舵機 2-2 (GPIO 27 鏡像對向) 與右側主俯仰舵機 2-1 (GPIO 19)
-    const servo2_1Mesh = createServoModel(0x00f5d4);
-    servo2_1Mesh.rotation.z = Math.PI / 2;
-    servo2_1Mesh.position.set(0.16, 0.08, 0);
-    gimbal1PanGroup.add(servo2_1Mesh);
-
-    const servo2_2Mesh = createServoModel(0x38bdf8);
-    servo2_2Mesh.rotation.z = -Math.PI / 2;
-    servo2_2Mesh.position.set(-0.16, 0.08, 0);
-    gimbal1PanGroup.add(servo2_2Mesh);
+    const servo2Mesh = createServoModel(0x38bdf8);
+    servo2Mesh.rotation.z = Math.PI / 2;
+    servo2Mesh.position.set(0.16, 0.08, 0);
+    gimbal1PanGroup.add(servo2Mesh);
 
     const gimbal1TiltGroup = new THREE.Group();
     gimbal1TiltGroup.position.set(0, 0.08, 0);
@@ -821,7 +797,7 @@
             banner.style.display = "block";
             bTitle.innerText = "雙級獨立重心補償：";
             bTitle.style.color = "#00f5d4";
-            bText.innerText = "青綠雲台(2-1/2-2雙馬達並聯)負責一級方向定位，粉紅雲台獨立計算剩餘力矩誤差進行二級折展修正。";
+            bText.innerText = "青綠雲台負責一級方向定位，粉紅雲台獨立計算剩餘力矩誤差並進行二級折展修正。";
         } else {
             banner.style.display = "none";
         }
@@ -868,18 +844,10 @@
         document.getElementById('s3Slider').value = state.s3;
         document.getElementById('s4Slider').value = state.s4;
 
-        const pwm1 = Math.round(90 + state.s1);
-        const pwm2_1 = Math.round(90 + state.s2);
-        const pwm2_2 = 180 - pwm2_1;
-        const pwm3 = Math.round(90 + state.s3);
-        const pwm4 = Math.round(90 + state.s4);
-
-        document.getElementById('s1Val').innerText = `${state.s1.toFixed(1)}° (PWM ${pwm1}°)`;
-        document.getElementById('s2Val').innerText = `${state.s2.toFixed(1)}° (雙並聯)`;
-        document.getElementById('pwm2_1Val').innerText = `${pwm2_1}°`;
-        document.getElementById('pwm2_2Val').innerText = `${pwm2_2}°`;
-        document.getElementById('s3Val').innerText = `${state.s3.toFixed(1)}° (PWM ${pwm3}°)`;
-        document.getElementById('s4Val').innerText = `${state.s4.toFixed(1)}° (PWM ${pwm4}°)`;
+        document.getElementById('s1Val').innerText = `${state.s1.toFixed(1)}° (PWM ${Math.round(90 + state.s1)}°)`;
+        document.getElementById('s2Val').innerText = `${state.s2.toFixed(1)}° (PWM ${Math.round(90 + state.s2)}°)`;
+        document.getElementById('s3Val').innerText = `${state.s3.toFixed(1)}° (PWM ${Math.round(90 + state.s3)}°)`;
+        document.getElementById('s4Val').innerText = `${state.s4.toFixed(1)}° (PWM ${Math.round(90 + state.s4)}°)`;
 
         document.getElementById('armLenVal').innerText = `${state.arm1Len.toFixed(2)}m / ${state.arm2Len.toFixed(2)}m`;
 
@@ -935,7 +903,7 @@
                     setTimeout(() => connectToDevice(device), 1500);
                 }
             };
-            updateBleBadge("ESP-32S 藍牙已連線 (五舵機雙俯仰同步控制中)", true);
+            updateBleBadge("ESP-32S 藍牙已連線 (四軸同步控制中)", true);
         } catch (e) {
             bleCharacteristic = null;
             updateBleBadge("連線失敗（硬體維持 MPU6050 平衡）<br>點擊此處或按空白鍵重試", false);
@@ -1032,7 +1000,7 @@
             const bText = document.getElementById('bannerText');
 
             if (cycle < 6) {
-                bText.innerText = "階段 1/4 — 左右側傾波浪平衡 (青綠雙俯仰並聯 + 粉紅雲台協同)";
+                bText.innerText = "階段 1/4 — 左右側傾波浪平衡 (青綠+粉紅雙雲台協同擺動)";
                 state.bodyRoll = Math.sin(t * 1.4) * 24;
                 state.bodyPitch = Math.cos(t * 0.7) * 5;
             } else if (cycle < 12) {
@@ -1040,7 +1008,7 @@
                 state.bodyRoll = Math.sin(t * 0.9) * 14;
                 state.bodyPitch = Math.sin(t * 1.1) * 12;
             } else if (cycle < 18) {
-                bText.innerText = "階段 3/4 — 前後俯仰重心拉回 (雙馬達並聯高扭力支撐)";
+                bText.innerText = "階段 3/4 — 前後俯仰重心拉回 (雙雲台 S 型力臂延伸)";
                 state.bodyRoll = Math.cos(t * 0.8) * 8;
                 state.bodyPitch = Math.sin(t * 1.3) * 20;
             } else {
@@ -1152,7 +1120,6 @@
 
         const pwm1 = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
         const pwm2 = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
-        const pwm2Mirror = 180 - pwm2;
         const pwm3 = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
         const pwm4 = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
 
@@ -1162,9 +1129,8 @@
             `• X_body = ${hComBody.toFixed(2)} × sin(${state.bodyRoll.toFixed(1)}°) = <span class="hl-red">${(xBody*100).toFixed(2)} cm</span><br>` +
             `• Z_body = ${hComBody.toFixed(2)} × sin(${state.bodyPitch.toFixed(1)}°) = <span class="hl-red">${(zBody*100).toFixed(2)} cm</span><br>` +
             `• 無尾巴傾倒力矩 τ_body = <span class="hl-red">${noTailTorque.toFixed(1)} N·m</span><br><br>` +
-            `<b>【2. 雙雲台五舵機分工與力臂座標】</b><br>` +
+            `<b>【2. 雙雲台四舵機分工與力臂座標】</b><br>` +
             `• <span class="hl-cyan">青綠雲台一 (Pan1=${state.s1.toFixed(1)}°, Tilt1=${state.s2.toFixed(1)}°)</span>: 一級定位 ΔX₁=${(dx1*100).toFixed(1)}cm<br>` +
-            `• <span class="hl-cyan">雙俯仰並聯輸出</span>: 主2-1(GPIO19)=${pwm2}° / 副2-2(GPIO27)=${pwm2Mirror}° (各分擔50%負載)<br>` +
             `• <span class="hl-pink">粉紅雲台二 (Pan2=${state.s3.toFixed(1)}°, Tilt2=${state.s4.toFixed(1)}°)</span>: 二級折展 ΔX₂=${(dx2*100).toFixed(1)}cm<br><br>` +
             `<b>【3. 總系統加權質心公式 (黃球)】</b><br>` +
             `• X_total = (m_body·X_body + m₁·ΔX₁ + m₂·ΔX₂) / ${mTotal.toFixed(1)}<br>` +
