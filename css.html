@@ -110,6 +110,13 @@
             line-height: 1.45;
         }
 
+        .ble-box {
+            margin-top: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
         #bleStatusBadge {
             width: 100%;
             padding: 9px 10px;
@@ -118,11 +125,11 @@
             border-radius: 6px;
             color: #38bdf8;
             font-weight: bold;
-            margin-top: 8px;
             font-size: 12px;
             text-align: center;
             cursor: pointer;
             transition: 0.2s;
+            line-height: 1.35;
         }
         #bleStatusBadge:hover {
             background: rgba(14, 165, 233, 0.3);
@@ -131,6 +138,24 @@
             background: rgba(16, 185, 129, 0.2);
             border-color: #10b981;
             color: #10b981;
+        }
+
+        #bleDisconnectBtn {
+            display: none;
+            width: 100%;
+            padding: 6px 8px;
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            border-radius: 6px;
+            color: #fca5a5;
+            font-size: 11.5px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        #bleDisconnectBtn:hover {
+            background: #ef4444;
+            color: #fff;
         }
 
         #camera-panel {
@@ -280,7 +305,7 @@
 
 <div id="left-panel">
     <h3>
-        <span>ESP-32S 雙雲台尾巴系統</span>
+        <span>ESP-32S 雙雲台四舵機系統</span>
         <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 9px; min-width:auto;" title="快捷鍵：空白鍵 (Space)">全部歸零 [Space]</button>
     </h3>
 
@@ -322,7 +347,7 @@
 
     <div class="section-title" style="color:#00f5d4;">2. 青綠色雲台一 (基座雙舵機 -> 第一截運動軸)</div>
     <div class="control-group">
-        <label><span>舵機 1 (青綠)：基座水平 Pan 1 (A/D)</span><span class="val" id="s1Val">0.0° (PWM 90°)</span></label>
+        <label><span>舵機 1 (GPIO18)：基座水平 Pan 1 (A/D)</span><span class="val" id="s1Val">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(1, -0.5)">-</button>
             <input type="range" id="s1Slider" min="-75" max="75" step="0.5" value="0">
@@ -330,7 +355,7 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span>舵機 2 (青綠)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">0.0° (PWM 90°)</span></label>
+        <label><span>舵機 2 (GPIO19)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(2, -0.5)">-</button>
             <input type="range" id="s2Slider" min="-60" max="60" step="0.5" value="0">
@@ -340,7 +365,7 @@
 
     <div class="section-title" style="color:#f472b6;">3. 粉紅色雲台二 (中段雙舵機 -> 第二截運動軸)</div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 3 (粉紅)：中段水平 Pan 2 (J/L)</span><span class="val" id="s3Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 3 (GPIO25)：中段水平 Pan 2 (J/L)</span><span class="val" id="s3Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(3, -0.5)">-</button>
             <input type="range" id="s3Slider" min="-85" max="85" step="0.5" value="0">
@@ -348,7 +373,7 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 4 (粉紅)：中段俯仰 Tilt 2 (I/K)</span><span class="val" id="s4Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 4 (GPIO26)：中段俯仰 Tilt 2 (I/K)</span><span class="val" id="s4Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(4, -0.5)">-</button>
             <input type="range" id="s4Slider" min="-80" max="80" step="0.5" value="0">
@@ -364,7 +389,10 @@
         </div>
     </div>
 
-    <div id="bleStatusBadge">首次配對：請按空白鍵或點擊此藍色框</div>
+    <div class="ble-box">
+        <div id="bleStatusBadge">未連線（硬體處於 MPU6050 自主平衡）<br>按空白鍵或點此連接藍牙</div>
+        <button id="bleDisconnectBtn">斷開藍牙（切回 ESP-32S MPU6050 平衡）</button>
+    </div>
 </div>
 
 <div id="camera-panel">
@@ -642,7 +670,6 @@
     pinkWingR.position.set(0.18, 0.04, -0.05);
     gimbal2PanGroup.add(pinkWingL, pinkWingR);
 
-    // 統一改為粉色雲台俯仰舵機
     const servo4Mesh = createServoModel(0xf472b6);
     servo4Mesh.rotation.z = Math.PI / 2;
     servo4Mesh.position.set(0.18, 0, 0);
@@ -845,18 +872,22 @@
     let bleDevice = null;
     let bleCharacteristic = null;
     let bleConnecting = false;
+    let manualDisconnect = false;
     let lastBleTime = 0;
 
     const bleBadge = document.getElementById('bleStatusBadge');
+    const bleDisconnectBtn = document.getElementById('bleDisconnectBtn');
 
-    function updateBleBadge(text, connected) {
-        bleBadge.innerText = text;
+    function updateBleBadge(htmlText, connected) {
+        bleBadge.innerHTML = htmlText;
         bleBadge.classList.toggle('connected', connected);
+        bleDisconnectBtn.style.display = connected ? 'block' : 'none';
     }
 
     async function connectToDevice(device) {
         if (bleConnecting || (device.gatt && device.gatt.connected && bleCharacteristic)) return;
         bleConnecting = true;
+        manualDisconnect = false;
         try {
             updateBleBadge("ESP-32S 藍牙連線中...", false);
             const server = await device.gatt.connect();
@@ -865,13 +896,17 @@
             bleDevice = device;
             device.ongattserverdisconnected = () => {
                 bleCharacteristic = null;
-                updateBleBadge("ESP-32S 斷線，背景自動重連中...", false);
-                setTimeout(() => connectToDevice(device), 1500);
+                if (manualDisconnect) {
+                    updateBleBadge("已手動斷線（ESP-32S 已切回 MPU6050 自主平衡）<br>點擊此處重新連接藍牙", false);
+                } else {
+                    updateBleBadge("ESP-32S 斷線，背景自動重連中...", false);
+                    setTimeout(() => connectToDevice(device), 1500);
+                }
             };
-            updateBleBadge("ESP-32S 藍牙已自動連線 (四軸同步)", true);
+            updateBleBadge("ESP-32S 藍牙已連線 (四軸同步控制中)", true);
         } catch (e) {
             bleCharacteristic = null;
-            updateBleBadge("連線失敗，點擊此處或按空白鍵重試", false);
+            updateBleBadge("連線失敗（硬體維持 MPU6050 平衡）<br>點擊此處或按空白鍵重試", false);
         } finally {
             bleConnecting = false;
         }
@@ -892,7 +927,7 @@
                 }
             } catch (e) {}
         }
-        updateBleBadge("首次配對：請按空白鍵或點擊此藍色框", false);
+        updateBleBadge("未連線（硬體處於 MPU6050 自主平衡）<br>按空白鍵或點此連接藍牙", false);
     }
     autoInitBLE();
 
@@ -910,11 +945,17 @@
             });
             await connectToDevice(device);
         } catch (e) {
-            updateBleBadge("未選取裝置 (按空白鍵或點此重試)", false);
+            updateBleBadge("未選取裝置（硬體處於 MPU6050 平衡）<br>按空白鍵或點此重試", false);
         }
     }
 
     bleBadge.addEventListener('click', ensureAutoBLE);
+    bleDisconnectBtn.addEventListener('click', () => {
+        manualDisconnect = true;
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+            bleDevice.gatt.disconnect();
+        }
+    });
 
     async function sendFourServosBLE(p1, t1, p2, t2) {
         if (!bleCharacteristic) return;
@@ -1077,13 +1118,18 @@
             stabEl.style.color = "#ef4444";
         }
 
+        const pwm1 = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
+        const pwm2 = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
+        const pwm3 = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
+        const pwm4 = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
+
         document.getElementById('mathProcessBox').innerHTML =
             `<b>【1. 無尾巴基準質心計算 (紅球)】</b><br>` +
             `• m_body = ${mBody.toFixed(1)} kg, 質心高 h = ${hComBody.toFixed(2)} m<br>` +
             `• X_body = ${hComBody.toFixed(2)} × sin(${state.bodyRoll.toFixed(1)}°) = <span class="hl-red">${(xBody*100).toFixed(2)} cm</span><br>` +
             `• Z_body = ${hComBody.toFixed(2)} × sin(${state.bodyPitch.toFixed(1)}°) = <span class="hl-red">${(zBody*100).toFixed(2)} cm</span><br>` +
             `• 無尾巴傾倒力矩 τ_body = <span class="hl-red">${noTailTorque.toFixed(1)} N·m</span><br><br>` +
-            `<b>【2. 雙雲台獨立分工與力臂座標】</b><br>` +
+            `<b>【2. 雙雲台四舵機分工與力臂座標】</b><br>` +
             `• <span class="hl-cyan">青綠雲台一 (Pan1=${state.s1.toFixed(1)}°, Tilt1=${state.s2.toFixed(1)}°)</span>: 一級定位 ΔX₁=${(dx1*100).toFixed(1)}cm<br>` +
             `• <span class="hl-pink">粉紅雲台二 (Pan2=${state.s3.toFixed(1)}°, Tilt2=${state.s4.toFixed(1)}°)</span>: 二級折展 ΔX₂=${(dx2*100).toFixed(1)}cm<br><br>` +
             `<b>【3. 總系統加權質心公式 (黃球)】</b><br>` +
@@ -1091,10 +1137,6 @@
             `• X_total = <span class="hl-yellow">${(xTotal*100).toFixed(2)} cm</span> ｜ Z_total = <span class="hl-yellow">${(zTotal*100).toFixed(2)} cm</span><br>` +
             `• 尾巴補償後偏移縮減量：<span class="hl-cyan">${((noTailOffsetM - withTailOffsetM)*100).toFixed(2)} cm</span>`;
 
-        const pwm1 = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
-        const pwm2 = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
-        const pwm3 = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
-        const pwm4 = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
         sendFourServosBLE(pwm1, pwm2, pwm3, pwm4);
 
         renderer.render(scene, camera);
