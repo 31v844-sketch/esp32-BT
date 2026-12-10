@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP-32S 雙雲台四舵機機械尾巴 — 雙級獨立重心補償與巡航模擬系統</title>
+    <title>ESP-32S 雙雲台四舵機機械尾巴 — 常態垂放與重心補償模擬系統</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -306,7 +306,7 @@
 <div id="left-panel">
     <h3>
         <span>ESP-32S 雙雲台四舵機系統</span>
-        <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 9px; min-width:auto;" title="快捷鍵：空白鍵 (Space)">全部歸零 [Space]</button>
+        <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 9px; min-width:auto;" title="快捷鍵：空白鍵 (Space)，歸位至自然垂放常態">常態歸零 [Space]</button>
     </h3>
 
     <button class="cruise-btn" id="autoCruiseBtn">啟動全自動連續巡航導覽</button>
@@ -355,10 +355,10 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span>舵機 2 (GPIO19)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">0.0° (PWM 90°)</span></label>
+        <label><span>舵機 2 (GPIO19)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">-45.0° (PWM 45°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(2, -0.5)">-</button>
-            <input type="range" id="s2Slider" min="-60" max="60" step="0.5" value="0">
+            <input type="range" id="s2Slider" min="-60" max="60" step="0.5" value="-45">
             <button class="step-btn" onclick="nudgeServo(2, 0.5)">+</button>
         </div>
     </div>
@@ -373,10 +373,10 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 4 (GPIO26)：中段俯仰 Tilt 2 (I/K)</span><span class="val" id="s4Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 4 (GPIO26)：中段俯仰 Tilt 2 (I/K)</span><span class="val" id="s4Val" style="color:#f472b6;">-35.0° (PWM 55°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(4, -0.5)">-</button>
-            <input type="range" id="s4Slider" min="-80" max="80" step="0.5" value="0">
+            <input type="range" id="s4Slider" min="-80" max="80" step="0.5" value="-35">
             <button class="step-btn" onclick="nudgeServo(4, 0.5)">+</button>
         </div>
     </div>
@@ -433,7 +433,7 @@
 
 <div id="wasd-hud">
     <div class="hud-top">
-        <span>雙雲台鍵盤控制 (空白鍵全部歸零 / Shift微調)</span>
+        <span>雙雲台鍵盤控制 (空白鍵垂放歸零 / Shift微調)</span>
         <button id="fineModeBtn">步進：粗調 (2.0°)</button>
     </div>
     <div class="dual-pad">
@@ -472,6 +472,14 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
 <script>
+    // ================= 常態垂放基準角度定義 (歸零與預設姿態) =================
+    const REST_POSE = {
+        s1: 0,     // 青綠水平 Pan 1 歸中 (PWM 90°)
+        s2: -45,   // 青綠俯仰 Tilt 1 自然下垂 (PWM 45°)
+        s3: 0,     // 粉紅水平 Pan 2 歸中 (PWM 90°)
+        s4: -35    // 粉紅俯仰 Tilt 2 自然下垂 (PWM 55°)
+    };
+
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x111526, 0.02);
 
@@ -687,19 +695,20 @@
     tipMassMesh.position.set(0, 0, -0.65);
     gimbal2TiltGroup.add(tipMassMesh);
 
+    // 預設啟動即為「自然垂放常態」
     const state = {
         bodyRoll: 0,
         bodyPitch: 0,
         heightCm: 170,
         weightKg: 65,
-        s1: 0,
-        s2: 0,
-        s3: 0,
-        s4: 0,
+        s1: REST_POSE.s1,
+        s2: REST_POSE.s2,
+        s3: REST_POSE.s3,
+        s4: REST_POSE.s4,
         arm1Len: 0.70,
         arm2Len: 0.65,
         autoComp: false,
-        autoCruise: true,
+        autoCruise: false,
         fineMode: false
     };
 
@@ -712,8 +721,13 @@
 
     function resetAllToZero() {
         stopAutoModes();
-        state.bodyRoll = 0; state.bodyPitch = 0;
-        state.s1 = 0; state.s2 = 0; state.s3 = 0; state.s4 = 0;
+        state.bodyRoll = 0;
+        state.bodyPitch = 0;
+        state.s1 = REST_POSE.s1;
+        state.s2 = REST_POSE.s2;
+        state.s3 = REST_POSE.s3;
+        state.s4 = REST_POSE.s4;
+        lastBleTime = 0; // 確保歸零指令立即發送至硬體
         syncUI();
     }
 
@@ -797,7 +811,7 @@
             banner.style.display = "block";
             bTitle.innerText = "雙級獨立重心補償：";
             bTitle.style.color = "#00f5d4";
-            bText.innerText = "青綠雲台負責一級方向定位，粉紅雲台獨立計算剩餘力矩誤差並進行二級折展修正。";
+            bText.innerText = "身體直立時尾巴維持自然垂放常態；偵測到身體傾斜時自動抬起並進行雙級重心補償。";
         } else {
             banner.style.display = "none";
         }
@@ -813,9 +827,6 @@
     document.getElementById('modeAutoCompBtn').onclick = () => {
         state.autoCruise = false;
         state.autoComp = true;
-        if (Math.abs(state.bodyRoll) < 0.5 && Math.abs(state.bodyPitch) < 0.5) {
-            state.bodyRoll = 22.0;
-        }
         updateModeBtns();
         syncUI();
     };
@@ -1028,22 +1039,29 @@
             state.s4 += (targetS4 - state.s4) * 0.16;
             changed = true;
         } else if (state.autoComp) {
+            // 身體直立時回歸自然垂放常態；身體傾斜時自動抬起並進行雙級重心補償
+            const tiltMag = Math.abs(state.bodyRoll) + Math.abs(state.bodyPitch);
+            const liftFactor = THREE.MathUtils.clamp(tiltMag / 16.0, 0, 1);
+
+            const baseS2 = REST_POSE.s2 * (1 - liftFactor);
+            const baseS4 = REST_POSE.s4 * (1 - liftFactor);
+
             const armRatio1 = 0.70 / state.arm1Len;
             const targetS1 = THREE.MathUtils.clamp(-state.bodyRoll * 0.95 * armRatio1, -75, 75);
-            const targetS2 = THREE.MathUtils.clamp(-state.bodyPitch * 0.90 * armRatio1 + Math.abs(state.bodyRoll) * 0.25, -60, 60);
+            const targetS2 = THREE.MathUtils.clamp(baseS2 - state.bodyPitch * 0.90 * armRatio1 + Math.abs(state.bodyRoll) * 0.25, -60, 60);
 
             state.s1 += (targetS1 - state.s1) * 0.12;
             state.s2 += (targetS2 - state.s2) * 0.12;
 
             const residualRollErr  = state.bodyRoll + (state.s1 * 0.52);
-            const residualPitchErr = state.bodyPitch + (state.s2 * 0.48);
+            const residualPitchErr = state.bodyPitch + ((state.s2 - baseS2) * 0.48);
 
             const armRatio2 = 0.65 / state.arm2Len;
-            const activeTrimPan  = Math.sin(t * 2.2) * 5.5;
-            const activeTrimTilt = Math.cos(t * 1.8) * 4.5;
+            const activeTrimPan  = liftFactor * Math.sin(t * 2.2) * 5.5;
+            const activeTrimTilt = liftFactor * Math.cos(t * 1.8) * 4.5;
 
             const targetS3 = THREE.MathUtils.clamp(-residualRollErr * 2.35 * armRatio2 - state.s1 * 0.35 + activeTrimPan, -85, 85);
-            const targetS4 = THREE.MathUtils.clamp(residualPitchErr * 2.10 * armRatio2 - state.s2 * 0.45 + activeTrimTilt, -80, 80);
+            const targetS4 = THREE.MathUtils.clamp(baseS4 + residualPitchErr * 2.10 * armRatio2 - (state.s2 - baseS2) * 0.45 + activeTrimTilt, -80, 80);
 
             state.s3 += (targetS3 - state.s3) * 0.20;
             state.s4 += (targetS4 - state.s4) * 0.20;
