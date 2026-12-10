@@ -32,7 +32,7 @@
         #left-panel::-webkit-scrollbar, #right-math-panel::-webkit-scrollbar { width: 5px; }
         #left-panel::-webkit-scrollbar-thumb, #right-math-panel::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
 
-        h3 { margin: 0 0 8px 0; font-size: 14.5px; color: #00f5d4; display: flex; justify-content: space-between; align-items: center; }
+        h3 { margin: 0 0 8px 0; font-size: 13.5px; color: #00f5d4; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
         .section-title {
             font-size: 11px;
             color: #38bdf8;
@@ -305,8 +305,11 @@
 
 <div id="left-panel">
     <h3>
-        <span>ESP-32S 雙雲台四舵機系統</span>
-        <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 9px; min-width:auto;" title="快捷鍵：空白鍵 (Space)，歸位至自然垂放常態">常態歸零 [Space]</button>
+        <span style="white-space:nowrap;">ESP-32S 雙雲台四舵機系統</span>
+        <div style="display:flex; gap:4px; flex:none;">
+            <button class="action-btn" id="restPoseBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;" title="尾巴自然垂放平常狀態 (Tilt1=-45°, Tilt2=-35°)">平常狀態</button>
+            <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;" title="快捷鍵：空白鍵 (Space)，四舵機歸零成水平一直線 (0°, PWM 90°)">常態歸零</button>
+        </div>
     </h3>
 
     <button class="cruise-btn" id="autoCruiseBtn">啟動全自動連續巡航導覽</button>
@@ -433,7 +436,7 @@
 
 <div id="wasd-hud">
     <div class="hud-top">
-        <span>雙雲台鍵盤控制 (空白鍵垂放歸零 / Shift微調)</span>
+        <span>雙雲台鍵盤控制 (空白鍵一直線歸零 / Shift微調)</span>
         <button id="fineModeBtn">步進：粗調 (2.0°)</button>
     </div>
     <div class="dual-pad">
@@ -733,7 +736,8 @@
         updateModeBtns();
     }
 
-    function resetAllToZero() {
+    // 平常狀態：尾巴自然垂放 (Pan1=0°, Tilt1=-45°, Pan2=0°, Tilt2=-35°)
+    function setRestPose() {
         stopAutoModes();
         state.bodyRoll = 0;
         state.bodyPitch = 0;
@@ -741,6 +745,19 @@
         state.s2 = REST_POSE.s2;
         state.s3 = REST_POSE.s3;
         state.s4 = REST_POSE.s4;
+        lastBleTime = 0; // 確保指令立即發送至硬體
+        syncUI();
+    }
+
+    // 常態歸零：所有舵機歸零成水平一直線 (0°, PWM 90°)
+    function resetAllToZero() {
+        stopAutoModes();
+        state.bodyRoll = 0;
+        state.bodyPitch = 0;
+        state.s1 = 0;
+        state.s2 = 0;
+        state.s3 = 0;
+        state.s4 = 0;
         lastBleTime = 0; // 確保歸零指令立即發送至硬體
         syncUI();
     }
@@ -844,6 +861,7 @@
         updateModeBtns();
         syncUI();
     };
+    document.getElementById('restPoseBtn').onclick = setRestPose;
     document.getElementById('resetBtn').onclick = resetAllToZero;
 
     document.getElementById('bodyRollSlider').oninput = (e) => { state.autoCruise = false; updateModeBtns(); state.bodyRoll = parseFloat(e.target.value); syncUI(); };
