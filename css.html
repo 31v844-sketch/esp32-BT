@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP-32S 雙雲台四舵機機械尾巴 — 常態垂放與重心補償模擬系統</title>
+    <title>ESP-32S 雙雲台五舵機機械尾巴 — 2-1/2-2 反向驅動與轉動回報系統</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -298,6 +298,186 @@
             gap: 12px;
             z-index: 9;
         }
+
+        .mirror-subrow {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 11px;
+            color: #cbd5e1;
+            background: rgba(0, 245, 212, 0.08);
+            border: 1px dashed rgba(0, 245, 212, 0.4);
+            border-radius: 6px;
+            padding: 5px 7px;
+            margin-top: 4px;
+        }
+        .mirror-pair {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            font-family: monospace;
+        }
+        .mirror-check {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #94a3b8;
+            border-top: 1px solid rgba(255,255,255,0.08);
+            padding-top: 3px;
+        }
+        .mirror-check b { color: #10b981; }
+        .servo-dir {
+            display: inline-block;
+            font-size: 9.5px;
+            font-family: monospace;
+            font-weight: bold;
+            padding: 0 4px;
+            border-radius: 3px;
+            margin-left: 3px;
+            background: rgba(148, 163, 184, 0.16);
+            color: #64748b;
+            transition: background 0.12s, color 0.12s;
+        }
+        .servo-dir.fwd { background: rgba(0, 245, 212, 0.25); color: #00f5d4; }
+        .servo-dir.rev { background: rgba(251, 146, 60, 0.28); color: #fb923c; }
+
+        #feedback-panel {
+            position: absolute;
+            bottom: 48px;
+            left: 368px;
+            width: min(560px, calc(100vw - 750px));
+            min-width: 320px;
+            background: rgba(17, 21, 38, 0.94);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            border-radius: 10px;
+            padding: 8px 10px;
+            z-index: 10;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+            font-size: 11px;
+        }
+        #feedback-panel.collapsed #feedback-body { display: none; }
+        .fb-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .fb-title-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: bold;
+            color: #38bdf8;
+            font-size: 11.5px;
+        }
+        .fb-live-pill {
+            font-size: 10px;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(100, 116, 139, 0.25);
+            color: #94a3b8;
+            font-weight: normal;
+        }
+        .fb-live-pill.moving {
+            background: rgba(16, 185, 129, 0.25);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.5);
+        }
+        .fb-actions {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+        }
+        .fb-mini-btn {
+            font-size: 10px;
+            padding: 2px 6px;
+            background: #1e293b;
+            border: 1px solid #475569;
+            color: #e2e8f0;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .fb-mini-btn:hover { background: #334155; }
+        .fb-mini-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: bold; }
+        .fb-chips {
+            display: flex;
+            gap: 4px;
+            margin: 6px 0 5px 0;
+            flex-wrap: wrap;
+        }
+        .fb-chip {
+            flex: 1;
+            min-width: 72px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid #334155;
+            border-radius: 5px;
+            padding: 2px 5px;
+            font-family: monospace;
+            font-size: 10px;
+            text-align: center;
+            color: #cbd5e1;
+            transition: border-color 0.12s, background 0.12s;
+        }
+        .fb-chip.moving-fwd { border-color: #00f5d4; background: rgba(0, 245, 212, 0.16); color: #00f5d4; }
+        .fb-chip.moving-rev { border-color: #fb923c; background: rgba(251, 146, 60, 0.18); color: #fdba74; }
+        .fb-rx-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: monospace;
+            font-size: 10px;
+            background: rgba(0, 0, 0, 0.35);
+            border-left: 3px solid #64748b;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-bottom: 5px;
+            color: #94a3b8;
+        }
+        .fb-rx-bar.has-rx { border-left-color: #10b981; color: #a7f3d0; }
+        .fb-rx-bar.warn { border-left-color: #f59e0b; color: #fde68a; }
+        #feedbackLog {
+            height: 112px;
+            overflow-y: auto;
+            background: rgba(2, 6, 23, 0.72);
+            border: 1px solid #1e293b;
+            border-radius: 5px;
+            padding: 4px 6px;
+            font-family: monospace;
+            font-size: 10px;
+            line-height: 1.45;
+            color: #cbd5e1;
+            user-select: text;
+        }
+        #feedbackLog::-webkit-scrollbar { width: 4px; }
+        #feedbackLog::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        .log-row { border-bottom: 1px solid rgba(255,255,255,0.04); padding: 1px 0; word-break: break-all; }
+        .log-ts { color: #64748b; }
+        .log-src { font-weight: bold; }
+        .log-src.tx { color: #38bdf8; }
+        .log-src.rx { color: #34d399; }
+        .log-src.stop { color: #facc15; }
+        .log-src.sys { color: #a78bfa; }
+        .log-src.warn { color: #fb923c; }
+        .log-rev { color: #fb923c; }
+        .log-fwd { color: #00f5d4; }
+        #legend-bar {
+            flex-wrap: wrap;
+            max-width: calc(100vw - 750px);
+        }
+        @media (max-width: 1120px) {
+            #feedback-panel {
+                left: 368px;
+                right: 12px;
+                width: auto;
+                min-width: 0;
+                bottom: 210px;
+            }
+            #legend-bar { max-width: calc(100vw - 385px); }
+        }
+
         .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
     </style>
 </head>
@@ -305,17 +485,17 @@
 
 <div id="left-panel">
     <h3>
-        <span style="white-space:nowrap;">ESP-32S 雙雲台四舵機系統</span>
+        <span style="white-space:nowrap;">ESP-32S 雙雲台五舵機系統</span>
         <div style="display:flex; gap:4px; flex:none;">
             <button class="action-btn" id="restPoseBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;" title="尾巴自然垂放平常狀態 (Tilt1=-45°, Tilt2=-35°)">平常狀態</button>
-            <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;" title="快捷鍵：空白鍵 (Space)，四舵機歸零成水平一直線 (0°, PWM 90°)">常態歸零</button>
+            <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;" title="快捷鍵：空白鍵 (Space)，五舵機歸零成水平一直線 (0°, PWM 90°)">常態歸零</button>
         </div>
     </h3>
 
     <button class="cruise-btn" id="autoCruiseBtn">啟動全自動連續巡航導覽</button>
 
     <div class="btn-group">
-        <button class="action-btn active" id="modeManualBtn">手動控制四舵機</button>
+        <button class="action-btn active" id="modeManualBtn">手動控制五舵機</button>
         <button class="action-btn" id="modeAutoCompBtn">雙級自動重心補償</button>
     </div>
 
@@ -348,9 +528,9 @@
         </div>
     </div>
 
-    <div class="section-title" style="color:#00f5d4;">2. 青綠色雲台一 (基座雙舵機 -> 第一截運動軸)</div>
+    <div class="section-title" style="color:#00f5d4;">2. 青綠色雲台一 (1 + 雙顆 2-1/2-2 反向俯仰)</div>
     <div class="control-group">
-        <label><span>舵機 1 (GPIO18)：基座水平 Pan 1 (A/D)</span><span class="val" id="s1Val">0.0° (PWM 90°)</span></label>
+        <label><span>舵機 1 (GPIO18)：基座水平 Pan 1 (A/D)<span class="servo-dir" id="s1Dir">靜</span></span><span class="val" id="s1Val">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(1, -0.5)">-</button>
             <input type="range" id="s1Slider" min="-75" max="75" step="0.5" value="0">
@@ -358,17 +538,27 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span>舵機 2 (GPIO19)：基座俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">-45.0° (PWM 45°)</span></label>
+        <label><span>舵機 2-1/2-2：雙俯仰 Tilt 1 (W/S)</span><span class="val" id="s2Val">-45.0° (主45°/副135°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(2, -0.5)">-</button>
             <input type="range" id="s2Slider" min="-60" max="60" step="0.5" value="-45">
             <button class="step-btn" onclick="nudgeServo(2, 0.5)">+</button>
         </div>
+        <div class="mirror-subrow">
+            <div class="mirror-pair">
+                <span>主 2-1(GPIO19): <b id="pwm2_1Val" style="color:#00f5d4;">45°</b><span class="servo-dir" id="s2_1Dir">靜</span></span>
+                <span>副 2-2(GPIO27): <b id="pwm2_2Val" style="color:#38bdf8;">135°</b><span class="servo-dir" id="s2_2Dir">靜</span></span>
+            </div>
+            <div class="mirror-check">
+                <span>🔒 鎖定反向驅動 (2-2 = 180° - 2-1)</span>
+                <b id="mirrorSumText">45°+135°=180° ✓</b>
+            </div>
+        </div>
     </div>
 
     <div class="section-title" style="color:#f472b6;">3. 粉紅色雲台二 (中段雙舵機 -> 第二截運動軸)</div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 3 (GPIO25)：中段水平 Pan 2 (J/L)</span><span class="val" id="s3Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 3 (GPIO25)：中段水平 Pan 2 (J/L)<span class="servo-dir" id="s3Dir">靜</span></span><span class="val" id="s3Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(3, -0.5)">-</button>
             <input type="range" id="s3Slider" min="-85" max="85" step="0.5" value="0">
@@ -376,7 +566,7 @@
         </div>
     </div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 4 (GPIO26)：中段俯仰 Tilt 2 (I/K)</span><span class="val" id="s4Val" style="color:#f472b6;">-35.0° (PWM 55°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 4 (GPIO26)：中段俯仰 Tilt 2 (I/K)<span class="servo-dir" id="s4Dir">靜</span></span><span class="val" id="s4Val" style="color:#f472b6;">-35.0° (PWM 55°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(4, -0.5)">-</button>
             <input type="range" id="s4Slider" min="-80" max="80" step="0.5" value="-35">
@@ -441,13 +631,13 @@
     </div>
     <div class="dual-pad">
         <div class="pad-group">
-            <div class="pad-label" style="color:#00f5d4;">青綠雲台一 (基座雙舵機)</div>
+            <div class="pad-label" style="color:#00f5d4;">青綠雲台一 (2-1/2-2反向)</div>
             <div class="key-row">
-                <div class="key-cap" id="key-w" data-key="w">W<span>Tilt1+</span></div>
+                <div class="key-cap" id="key-w" data-key="w">W<span>2-1+/2-2-</span></div>
             </div>
             <div class="key-row">
                 <div class="key-cap" id="key-a" data-key="a">A<span>Pan1-</span></div>
-                <div class="key-cap" id="key-s" data-key="s">S<span>Tilt1-</span></div>
+                <div class="key-cap" id="key-s" data-key="s">S<span>2-1-/2-2+</span></div>
                 <div class="key-cap" id="key-d" data-key="d">D<span>Pan1+</span></div>
             </div>
         </div>
@@ -465,10 +655,41 @@
     </div>
 </div>
 
+
+<div id="feedback-panel">
+    <div class="fb-header">
+        <div class="fb-title-group">
+            <span>● 馬達轉動即時回報</span>
+            <span class="fb-live-pill" id="fbLivePill">待命（靜止）</span>
+        </div>
+        <div class="fb-actions">
+            <button class="fb-mini-btn active" id="txFormatBtn" title="切換 BLE TX 封包格式：5值直接帶入2-1與反向2-2 / 4值相容舊版韌體">BLE: 5值</button>
+            <button class="fb-mini-btn" id="fbPauseBtn">暫停</button>
+            <button class="fb-mini-btn" id="fbCopyBtn">複製</button>
+            <button class="fb-mini-btn" id="fbClearBtn">清空</button>
+            <button class="fb-mini-btn" id="fbToggleBtn">收合</button>
+        </div>
+    </div>
+    <div id="feedback-body">
+        <div class="fb-chips">
+            <div class="fb-chip" id="chip-s1">1(18): 90°</div>
+            <div class="fb-chip" id="chip-s2_1">2-1(19): 45°</div>
+            <div class="fb-chip" id="chip-s2_2">2-2(27): 135°</div>
+            <div class="fb-chip" id="chip-s3">3(25): 90°</div>
+            <div class="fb-chip" id="chip-s4">4(26): 55°</div>
+        </div>
+        <div class="fb-rx-bar" id="fbRxBar">
+            <span id="fbRxText">硬體 RX 回報：尚未連線 BLE（目前顯示軟體 TX 即時模擬回報）</span>
+            <span id="fbCountText">0 筆</span>
+        </div>
+        <div id="feedbackLog"></div>
+    </div>
+</div>
+
 <div id="legend-bar">
     <div><span class="dot" style="background:#ef4444;"></span>無尾巴質心</div>
     <div><span class="dot" style="background:#facc15;"></span>含尾巴總質心</div>
-    <div><span class="dot" style="background:#00f5d4;"></span>青綠雲台一 (一級定位)</div>
+    <div><span class="dot" style="background:#00f5d4;"></span>青綠雲台一 (2-1正向/2-2反向)</div>
     <div><span class="dot" style="background:#f472b6;"></span>粉紅雲台二 (二級獨立折展)</div>
 </div>
 
@@ -663,10 +884,43 @@
     g1Bracket.position.y = 0.06;
     gimbal1PanGroup.add(g1Bracket);
 
-    const servo2Mesh = createServoModel(0x38bdf8);
-    servo2Mesh.rotation.z = Math.PI / 2;
-    servo2Mesh.position.set(0.16, 0.08, 0);
-    gimbal1PanGroup.add(servo2Mesh);
+    // 青綠雲台一雙俯仰舵機：右側主 2-1 (GPIO19 正向) 與左側副 2-2 (GPIO27 反向鏡像對裝)
+    function createServoModelWithCap(colorHex) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), servoBodyMat.clone());
+        const capMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: 0x000000, roughness: 0.3, metalness: 0.4 });
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.15), capMat);
+        cap.position.y = 0.09;
+        g.add(body, cap);
+        g.userData.capMat = capMat;
+        g.userData.baseColor = colorHex;
+        return g;
+    }
+
+    const servo2_1Mesh = createServoModelWithCap(0x00f5d4);
+    servo2_1Mesh.rotation.z = Math.PI / 2;
+    servo2_1Mesh.position.set(0.16, 0.08, 0);
+    gimbal1PanGroup.add(servo2_1Mesh);
+
+    const servo2_2Mesh = createServoModelWithCap(0x38bdf8);
+    servo2_2Mesh.rotation.z = -Math.PI / 2;
+    servo2_2Mesh.position.set(-0.16, 0.08, 0);
+    gimbal1PanGroup.add(servo2_2Mesh);
+
+    // 外側轉軸方向指示針（視覺化顯示 2-1 與 2-2 對稱軸之反向驅動角度）
+    const horn2_1Pivot = new THREE.Group();
+    horn2_1Pivot.position.set(0.245, 0.08, 0);
+    const horn2_1Arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.03, 0.11), new THREE.MeshStandardMaterial({ color: 0x00f5d4, emissive: 0x005c4d }));
+    horn2_1Arm.position.set(0, 0, -0.045);
+    horn2_1Pivot.add(horn2_1Arm);
+    gimbal1PanGroup.add(horn2_1Pivot);
+
+    const horn2_2Pivot = new THREE.Group();
+    horn2_2Pivot.position.set(-0.245, 0.08, 0);
+    const horn2_2Arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.03, 0.11), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0b4b6e }));
+    horn2_2Arm.position.set(0, 0, -0.045);
+    horn2_2Pivot.add(horn2_2Arm);
+    gimbal1PanGroup.add(horn2_2Pivot);
 
     const gimbal1TiltGroup = new THREE.Group();
     gimbal1TiltGroup.position.set(0, 0.08, 0);
@@ -730,6 +984,8 @@
     };
 
     const keys = {};
+    let currentMotionSource = '初始常態';
+    let forceBleSend = false;
     function stopAutoModes() {
         state.autoCruise = false;
         state.autoComp = false;
@@ -739,26 +995,30 @@
     // 平常狀態：尾巴自然垂放 (Pan1=0°, Tilt1=-45°, Pan2=0°, Tilt2=-35°)
     function setRestPose() {
         stopAutoModes();
+        currentMotionSource = '平常狀態';
         state.bodyRoll = 0;
         state.bodyPitch = 0;
         state.s1 = REST_POSE.s1;
         state.s2 = REST_POSE.s2;
         state.s3 = REST_POSE.s3;
         state.s4 = REST_POSE.s4;
-        lastBleTime = 0; // 確保指令立即發送至硬體
+        lastBleTime = 0;
+        forceBleSend = true;
         syncUI();
     }
 
-    // 常態歸零：所有舵機歸零成水平一直線 (0°, PWM 90°)
+    // 常態歸零：所有舵機歸零成水平一直線 (0°, PWM 90°；2-1=90°, 2-2=90°)
     function resetAllToZero() {
         stopAutoModes();
+        currentMotionSource = '常態歸零';
         state.bodyRoll = 0;
         state.bodyPitch = 0;
         state.s1 = 0;
         state.s2 = 0;
         state.s3 = 0;
         state.s4 = 0;
-        lastBleTime = 0; // 確保歸零指令立即發送至硬體
+        lastBleTime = 0;
+        forceBleSend = true;
         syncUI();
     }
 
@@ -816,6 +1076,7 @@
     };
     window.nudgeServo = function(idx, delta) {
         stopAutoModes();
+        currentMotionSource = '微調';
         const limits = { 1: 75, 2: 60, 3: 85, 4: 80 };
         const key = 's' + idx;
         state[key] = THREE.MathUtils.clamp(state[key] + delta, -limits[idx], limits[idx]);
@@ -842,7 +1103,7 @@
             banner.style.display = "block";
             bTitle.innerText = "雙級獨立重心補償：";
             bTitle.style.color = "#00f5d4";
-            bText.innerText = "身體直立時尾巴維持自然垂放常態；偵測到身體傾斜時自動抬起並進行雙級重心補償。";
+            bText.innerText = "身體直立時尾巴維持自然垂放常態；偵測到傾斜時自動抬起並以 2-1/2-2 反向雙馬達分擔俯仰力矩。";
         } else {
             banner.style.display = "none";
         }
@@ -868,10 +1129,10 @@
     document.getElementById('bodyPitchSlider').oninput = (e) => { state.autoCruise = false; updateModeBtns(); state.bodyPitch = parseFloat(e.target.value); syncUI(); };
     document.getElementById('heightSlider').oninput = (e) => { state.heightCm = parseFloat(e.target.value); syncUI(); };
     document.getElementById('weightSlider').oninput = (e) => { state.weightKg = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s1Slider').oninput = (e) => { stopAutoModes(); state.s1 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s2Slider').oninput = (e) => { stopAutoModes(); state.s2 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s3Slider').oninput = (e) => { stopAutoModes(); state.s3 = parseFloat(e.target.value); syncUI(); };
-    document.getElementById('s4Slider').oninput = (e) => { stopAutoModes(); state.s4 = parseFloat(e.target.value); syncUI(); };
+    document.getElementById('s1Slider').oninput = (e) => { stopAutoModes(); currentMotionSource = '滑桿'; state.s1 = parseFloat(e.target.value); syncUI(); };
+    document.getElementById('s2Slider').oninput = (e) => { stopAutoModes(); currentMotionSource = '滑桿'; state.s2 = parseFloat(e.target.value); syncUI(); };
+    document.getElementById('s3Slider').oninput = (e) => { stopAutoModes(); currentMotionSource = '滑桿'; state.s3 = parseFloat(e.target.value); syncUI(); };
+    document.getElementById('s4Slider').oninput = (e) => { stopAutoModes(); currentMotionSource = '滑桿'; state.s4 = parseFloat(e.target.value); syncUI(); };
     document.getElementById('arm1Slider').oninput = (e) => { state.arm1Len = parseFloat(e.target.value); syncUI(); };
     document.getElementById('arm2Slider').oninput = (e) => { state.arm2Len = parseFloat(e.target.value); syncUI(); };
 
@@ -887,10 +1148,19 @@
         document.getElementById('s3Slider').value = state.s3;
         document.getElementById('s4Slider').value = state.s4;
 
-        document.getElementById('s1Val').innerText = `${state.s1.toFixed(1)}° (PWM ${Math.round(90 + state.s1)}°)`;
-        document.getElementById('s2Val').innerText = `${state.s2.toFixed(1)}° (PWM ${Math.round(90 + state.s2)}°)`;
-        document.getElementById('s3Val').innerText = `${state.s3.toFixed(1)}° (PWM ${Math.round(90 + state.s3)}°)`;
-        document.getElementById('s4Val').innerText = `${state.s4.toFixed(1)}° (PWM ${Math.round(90 + state.s4)}°)`;
+        const pwm1Now   = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
+        const pwm2_1Now = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
+        const pwm2_2Now = Math.round(THREE.MathUtils.clamp(180 - pwm2_1Now, 0, 180));
+        const pwm3Now   = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
+        const pwm4Now   = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
+
+        document.getElementById('s1Val').innerText = `${state.s1.toFixed(1)}° (PWM ${pwm1Now}°)`;
+        document.getElementById('s2Val').innerText = `${state.s2.toFixed(1)}° (主${pwm2_1Now}°/副${pwm2_2Now}°)`;
+        document.getElementById('pwm2_1Val').innerText = `${pwm2_1Now}°`;
+        document.getElementById('pwm2_2Val').innerText = `${pwm2_2Now}°`;
+        document.getElementById('mirrorSumText').innerText = `${pwm2_1Now}°+${pwm2_2Now}°=${pwm2_1Now + pwm2_2Now}° ${pwm2_1Now + pwm2_2Now === 180 ? '✓' : '⚠'}`;
+        document.getElementById('s3Val').innerText = `${state.s3.toFixed(1)}° (PWM ${pwm3Now}°)`;
+        document.getElementById('s4Val').innerText = `${state.s4.toFixed(1)}° (PWM ${pwm4Now}°)`;
 
         document.getElementById('armLenVal').innerText = `${state.arm1Len.toFixed(2)}m / ${state.arm2Len.toFixed(2)}m`;
 
@@ -909,11 +1179,229 @@
     updateModeBtns();
     syncUI();
 
-    // ================= 6. ESP-32S 藍牙背景自動連線與重連 =================
+    // ================= 6. 馬達轉動即時回報引擎 =================
+    let txUseFiveValues = true; // 預設送出 5 值: p1,p2_1,p2_2,p3,p4；可切 4 值相容舊韌體
+    let fbPaused = false;
+    let fbLogLines = [];
+    let fbTotalCount = 0;
+    let lastLoggedPwm = null;
+    let lastSentPwmKey = "";
+    let lastMoveLogTime = 0;
+    let lastMotionActiveTime = 0;
+    let hasPendingStopReport = false;
+    let lastRxTime = 0;
+    let lastRxSummary = "尚未連線 BLE";
+    const servoMotionState = {
+        s1: { dir: 0, until: 0 },
+        s2_1: { dir: 0, until: 0 },
+        s2_2: { dir: 0, until: 0 },
+        s3: { dir: 0, until: 0 },
+        s4: { dir: 0, until: 0 }
+    };
+    const MAX_LOG_ROWS = 60;
+    const feedbackLogEl = document.getElementById('feedbackLog');
+    const fbLivePill = document.getElementById('fbLivePill');
+    const fbRxBar = document.getElementById('fbRxBar');
+    const fbRxText = document.getElementById('fbRxText');
+    const fbCountText = document.getElementById('fbCountText');
+
+    function formatNowTime() {
+        const d = new Date();
+        const pad = (n, l = 2) => String(n).padStart(l, '0');
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function appendFeedbackLog(type, tag, messageHtml, plainMsg) {
+        if (fbPaused && type !== 'sys' && type !== 'rx') return;
+        const ts = formatNowTime();
+        fbTotalCount++;
+        fbCountText.innerText = `${fbTotalCount} 筆`;
+
+        const row = document.createElement('div');
+        row.className = 'log-row';
+        row.innerHTML = `<span class="log-ts">[${ts}]</span> <span class="log-src ${type}">[${escapeHtml(tag)}]</span> ${messageHtml}`;
+        feedbackLogEl.appendChild(row);
+        while (feedbackLogEl.children.length > MAX_LOG_ROWS) {
+            feedbackLogEl.removeChild(feedbackLogEl.firstChild);
+        }
+        feedbackLogEl.scrollTop = feedbackLogEl.scrollHeight;
+
+        const plainLine = `[${ts}] [${tag}] ${plainMsg}`;
+        fbLogLines.push(plainLine);
+        if (fbLogLines.length > 300) fbLogLines.shift();
+        if (type === 'tx' || type === 'rx' || type === 'stop') {
+            console.log('[馬達回報]', plainLine);
+        }
+    }
+
+    document.getElementById('txFormatBtn').onclick = function() {
+        txUseFiveValues = !txUseFiveValues;
+        this.innerText = txUseFiveValues ? 'BLE: 5值' : 'BLE: 4值';
+        this.classList.toggle('active', txUseFiveValues);
+        lastSentPwmKey = "";
+        forceBleSend = true;
+        appendFeedbackLog(
+            'sys',
+            'BLE格式',
+            txUseFiveValues
+                ? '已切換為 <b>5值直控</b>：p1, 2-1, 2-2(反向), p3, p4'
+                : '已切換為 <b>4值相容</b>：p1, 2-1, p3, p4（需由 ESP-32S 端自行計算 180-2-1）',
+            txUseFiveValues ? '切換為 5值直控' : '切換為 4值相容'
+        );
+    };
+    document.getElementById('fbPauseBtn').onclick = function() {
+        fbPaused = !fbPaused;
+        this.innerText = fbPaused ? '繼續' : '暫停';
+        this.classList.toggle('active', fbPaused);
+    };
+    document.getElementById('fbCopyBtn').onclick = async function() {
+        const text = fbLogLines.join('\n');
+        try {
+            await navigator.clipboard.writeText(text);
+            const old = this.innerText;
+            this.innerText = '已複製';
+            setTimeout(() => { this.innerText = old; }, 1000);
+        } catch (e) {
+            appendFeedbackLog('warn', '複製失敗', '瀏覽器未允許剪貼簿存取', '複製失敗');
+        }
+    };
+    document.getElementById('fbClearBtn').onclick = () => {
+        feedbackLogEl.innerHTML = '';
+        fbLogLines = [];
+        fbTotalCount = 0;
+        fbCountText.innerText = '0 筆';
+    };
+    document.getElementById('fbToggleBtn').onclick = function() {
+        const panel = document.getElementById('feedback-panel');
+        const collapsed = panel.classList.toggle('collapsed');
+        this.innerText = collapsed ? '展開' : '收合';
+    };
+
+    function updateServoDirIndicators(nowMs, p1, p2_1, p2_2, p3, p4) {
+        const map = [
+            { key: 's1',   chip: 'chip-s1',   label: `1(18): ${p1}°`,     badge: 's1Dir' },
+            { key: 's2_1', chip: 'chip-s2_1', label: `2-1(19): ${p2_1}°`, badge: 's2_1Dir' },
+            { key: 's2_2', chip: 'chip-s2_2', label: `2-2(27): ${p2_2}°`, badge: 's2_2Dir' },
+            { key: 's3',   chip: 'chip-s3',   label: `3(25): ${p3}°`,     badge: 's3Dir' },
+            { key: 's4',   chip: 'chip-s4',   label: `4(26): ${p4}°`,     badge: 's4Dir' }
+        ];
+        let anyMoving = false;
+        map.forEach(item => {
+            const st = servoMotionState[item.key];
+            const active = st.dir !== 0 && nowMs < st.until;
+            const chipEl = document.getElementById(item.chip);
+            const badgeEl = document.getElementById(item.badge);
+            if (active) {
+                anyMoving = true;
+                const arrow = st.dir > 0 ? '↑' : '↓';
+                const cls = st.dir > 0 ? 'moving-fwd' : 'moving-rev';
+                chipEl.className = `fb-chip ${cls}`;
+                chipEl.innerText = `${item.label} ${arrow}`;
+                if (badgeEl) {
+                    badgeEl.className = `servo-dir ${st.dir > 0 ? 'fwd' : 'rev'}`;
+                    badgeEl.innerText = st.dir > 0 ? '↑正轉' : '↓反轉';
+                }
+            } else {
+                chipEl.className = 'fb-chip';
+                chipEl.innerText = item.label;
+                if (badgeEl) {
+                    badgeEl.className = 'servo-dir';
+                    badgeEl.innerText = '靜';
+                }
+            }
+        });
+
+        fbLivePill.classList.toggle('moving', anyMoving);
+        fbLivePill.innerText = anyMoving ? `轉動中（${currentMotionSource}）` : '待命（靜止）';
+
+        // 3D 雙俯仰舵機轉動微發光提示
+        const m21Active = nowMs < servoMotionState.s2_1.until;
+        const m22Active = nowMs < servoMotionState.s2_2.until;
+        servo2_1Mesh.userData.capMat.emissive.setHex(m21Active ? 0x006655 : 0x000000);
+        servo2_2Mesh.userData.capMat.emissive.setHex(m22Active ? 0x0c4a6e : 0x000000);
+    }
+
+    function reportMotorRotation(p1, p2_1, p2_2, p3, p4, bleSentStr) {
+        const now = Date.now();
+        if (!lastLoggedPwm) {
+            lastLoggedPwm = { p1, p2_1, p2_2, p3, p4 };
+            appendFeedbackLog(
+                'sys',
+                '系統就緒',
+                `初始平常狀態 → 1:${p1}° | <span class="log-fwd">2-1:${p2_1}°</span> | <span class="log-rev">2-2:${p2_2}°</span> | 3:${p3}° | 4:${p4}°（2-1/2-2反向鎖定）`,
+                `初始平常狀態 1:${p1} 2-1:${p2_1} 2-2:${p2_2} 3:${p3} 4:${p4}`
+            );
+            updateServoDirIndicators(now, p1, p2_1, p2_2, p3, p4);
+            return;
+        }
+
+        const diffs = [];
+        const plainDiffs = [];
+        const checkAxis = (name, prev, curr, key, isMirror) => {
+            const d = curr - prev;
+            if (Math.abs(d) >= 1) {
+                servoMotionState[key].dir = d > 0 ? 1 : -1;
+                servoMotionState[key].until = now + 350;
+                const sign = d > 0 ? `+${d}` : `${d}`;
+                const arrow = d > 0 ? '↑' : '↓';
+                const cls = d > 0 ? 'log-fwd' : 'log-rev';
+                const tag = isMirror ? `${name}: ${prev}°→${curr}°(${arrow}${sign}反向)` : `${name}: ${prev}°→${curr}°(${arrow}${sign})`;
+                diffs.push(`<span class="${cls}">${tag}</span>`);
+                plainDiffs.push(tag);
+            }
+        };
+
+        checkAxis('1', lastLoggedPwm.p1, p1, 's1', false);
+        checkAxis('2-1', lastLoggedPwm.p2_1, p2_1, 's2_1', false);
+        checkAxis('2-2', lastLoggedPwm.p2_2, p2_2, 's2_2', true);
+        checkAxis('3', lastLoggedPwm.p3, p3, 's3', false);
+        checkAxis('4', lastLoggedPwm.p4, p4, 's4', false);
+
+        const isAutoMode = state.autoCruise || state.autoComp;
+        const logInterval = isAutoMode ? 260 : 90;
+
+        if (diffs.length > 0) {
+            lastMotionActiveTime = now;
+            hasPendingStopReport = true;
+            const isDiscreteJump = currentMotionSource === '常態歸零' || currentMotionSource === '平常狀態';
+            if (isDiscreteJump || now - lastMoveLogTime >= logInterval) {
+                lastMoveLogTime = now;
+                lastLoggedPwm = { p1, p2_1, p2_2, p3, p4 };
+                const modeLabel = bleCharacteristic ? `BLE TX ${currentMotionSource}` : `模擬 ${currentMotionSource}`;
+                const txInfo = bleSentStr ? ` | 送出: <b>${bleSentStr}</b>` : '';
+                appendFeedbackLog(
+                    'tx',
+                    modeLabel,
+                    diffs.join(' ｜ ') + txInfo,
+                    plainDiffs.join(' | ') + (bleSentStr ? ` | TX=${bleSentStr}` : '')
+                );
+            }
+        } else if (hasPendingStopReport && now - lastMotionActiveTime >= 420) {
+            // 轉動停妥後再回報一次最終到位角度（避免節流漏掉最後 1~2 度）
+            hasPendingStopReport = false;
+            lastLoggedPwm = { p1, p2_1, p2_2, p3, p4 };
+            const finalStr = `${p1},${p2_1},${p2_2},${p3},${p4}`;
+            appendFeedbackLog(
+                'stop',
+                '轉動停妥',
+                `到位 PWM → 1:${p1}° | <span class="log-fwd">2-1:${p2_1}°</span> | <span class="log-rev">2-2:${p2_2}°</span> | 3:${p3}° | 4:${p4}°${bleCharacteristic ? ` | TX:${bleSentStr || finalStr}` : ''}`,
+                `到位 PWM: ${finalStr}`
+            );
+        }
+
+        updateServoDirIndicators(now, p1, p2_1, p2_2, p3, p4);
+    }
+
+    // ================= 7. ESP-32S 藍牙雙向連線（TX五軸控制 + RX Notify馬達回報） =================
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     let bleDevice = null;
     let bleCharacteristic = null;
+    let bleRxEnabled = false;
     let bleConnecting = false;
     let manualDisconnect = false;
     let lastBleTime = 0;
@@ -927,6 +1415,30 @@
         bleDisconnectBtn.style.display = connected ? 'block' : 'none';
     }
 
+    function handleBleNotification(event) {
+        const value = event.target.value;
+        const raw = new TextDecoder().decode(value).trim();
+        if (!raw) return;
+        lastRxTime = Date.now();
+        lastRxSummary = raw;
+
+        const m = raw.match(/(?:FB:|OK:|POS:)?\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)/i);
+        let rxClass = 'has-rx';
+        let displayText = `硬體 RX 回報：${raw}`;
+        let logHtml = escapeHtml(raw);
+
+        if (m) {
+            const [_, r1, r21, r22, r3, r4] = m.map(Number);
+            const sumOk = (r21 + r22) === 180;
+            displayText = `硬體 RX：1:${r1}° | 2-1:${r21}° / 2-2:${r22}°(${r21 + r22 === 180 ? '反向✓' : '偏移⚠'}) | 3:${r3}° | 4:${r4}°`;
+            logHtml = `實測 1:${r1}° | <span class="log-fwd">2-1:${r21}°</span> | <span class="log-rev">2-2:${r22}°</span> | 3:${r3}° | 4:${r4}° ${sumOk ? '✓' : '⚠和≠180'}`;
+            if (!sumOk) rxClass = 'warn';
+        }
+        fbRxBar.className = `fb-rx-bar ${rxClass}`;
+        fbRxText.innerText = displayText;
+        appendFeedbackLog('rx', '硬體RX', logHtml, raw);
+    }
+
     async function connectToDevice(device) {
         if (bleConnecting || (device.gatt && device.gatt.connected && bleCharacteristic)) return;
         bleConnecting = true;
@@ -937,18 +1449,53 @@
             const service = await server.getPrimaryService(SERVICE_UUID);
             bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
             bleDevice = device;
+
+            // 自動訂閱硬體馬達轉動 Notify 回報（若韌體有開啟 PROPERTY_NOTIFY / INDICATE）
+            bleRxEnabled = false;
+            try {
+                if (bleCharacteristic.properties && (bleCharacteristic.properties.notify || bleCharacteristic.properties.indicate)) {
+                    bleCharacteristic.removeEventListener('characteristicvaluechanged', handleBleNotification);
+                    bleCharacteristic.addEventListener('characteristicvaluechanged', handleBleNotification);
+                    await bleCharacteristic.startNotifications();
+                    bleRxEnabled = true;
+                    fbRxBar.className = 'fb-rx-bar has-rx';
+                    fbRxText.innerText = '硬體 RX Notify 已訂閱：等待 ESP-32S 馬達轉動回報...';
+                    appendFeedbackLog('sys', 'BLE RX', '已啟用 Notify 監聽 ESP-32S 馬達實際轉動回報', 'Notify 已啟用');
+                } else {
+                    fbRxBar.className = 'fb-rx-bar warn';
+                    fbRxText.innerText = '硬體 RX：此特徵值未開啟 Notify（僅顯示軟體 TX 回報）';
+                    appendFeedbackLog('warn', 'BLE RX', '特徵值未開啟 Notify，僅能發送 TX；請在 ESP-32S 韌體加上 PROPERTY_NOTIFY', '未開啟 Notify');
+                }
+            } catch (notifyErr) {
+                fbRxBar.className = 'fb-rx-bar warn';
+                fbRxText.innerText = '硬體 RX Notify 啟用失敗（維持軟體 TX 回報）';
+                appendFeedbackLog('warn', 'BLE RX', 'Notify 啟用失敗：' + escapeHtml(notifyErr.message || notifyErr), 'Notify 啟用失敗');
+            }
+
             device.ongattserverdisconnected = () => {
                 bleCharacteristic = null;
+                bleRxEnabled = false;
+                lastSentPwmKey = "";
+                fbRxBar.className = 'fb-rx-bar';
+                fbRxText.innerText = '硬體 RX 回報：藍牙已斷線（目前顯示軟體 TX 模擬回報）';
                 if (manualDisconnect) {
                     updateBleBadge("已手動斷線（ESP-32S 已切回 MPU6050 自主平衡）<br>點擊此處重新連接藍牙", false);
+                    appendFeedbackLog('sys', 'BLE', '已手動斷開藍牙連線', '手動斷線');
                 } else {
                     updateBleBadge("ESP-32S 斷線，背景自動重連中...", false);
+                    appendFeedbackLog('warn', 'BLE', '連線中斷，背景自動重連中...', '自動重連中');
                     setTimeout(() => connectToDevice(device), 1500);
                 }
             };
-            updateBleBadge("ESP-32S 藍牙已連線 (四軸同步控制中)", true);
+
+            const rxLabel = bleRxEnabled ? ' + RX回報已啟用' : ' (僅TX模式)';
+            updateBleBadge(`ESP-32S 藍牙已連線 (五舵機2-1/2-2反向${rxLabel})`, true);
+            lastSentPwmKey = "";
+            forceBleSend = true;
+            appendFeedbackLog('sys', 'BLE', `已連線至 ${escapeHtml(device.name || 'ESP-32S')}${rxLabel}`, '藍牙已連線');
         } catch (e) {
             bleCharacteristic = null;
+            bleRxEnabled = false;
             updateBleBadge("連線失敗（硬體維持 MPU6050 平衡）<br>點擊此處或按空白鍵重試", false);
         } finally {
             bleConnecting = false;
@@ -1000,15 +1547,31 @@
         }
     });
 
-    async function sendFourServosBLE(p1, t1, p2, t2) {
-        if (!bleCharacteristic) return;
+    async function sendFiveServosBLE(p1, p2_1, p2_2, p3, p4) {
+        const msg = txUseFiveValues
+            ? `${p1},${p2_1},${p2_2},${p3},${p4}`
+            : `${p1},${p2_1},${p3},${p4}`;
+        if (!bleCharacteristic) return msg;
+
         const now = Date.now();
-        if (now - lastBleTime < 60) return;
+        const changedSinceSent = (msg !== lastSentPwmKey);
+        if (!forceBleSend && (!changedSinceSent || (now - lastBleTime < 60))) return msg;
+
         lastBleTime = now;
+        lastSentPwmKey = msg;
+        forceBleSend = false;
         try {
-            const msg = `${p1},${t1},${p2},${t2}`;
-            await bleCharacteristic.writeValueWithoutResponse(new TextEncoder().encode(msg));
-        } catch (e) {}
+            const payload = new TextEncoder().encode(msg);
+            if (bleCharacteristic.properties && bleCharacteristic.properties.writeWithoutResponse && bleCharacteristic.writeValueWithoutResponse) {
+                await bleCharacteristic.writeValueWithoutResponse(payload);
+            } else {
+                await bleCharacteristic.writeValue(payload);
+            }
+        } catch (e) {
+            // 下次允許重試
+            lastSentPwmKey = "";
+        }
+        return msg;
     }
 
     const g = 9.81;
@@ -1021,14 +1584,14 @@
         const step = state.fineMode ? 0.2 : 2.0;
         let changed = false;
 
-        if (keys.a) { state.s1 = THREE.MathUtils.clamp(state.s1 - step, -75, 75); changed = true; }
-        if (keys.d) { state.s1 = THREE.MathUtils.clamp(state.s1 + step, -75, 75); changed = true; }
-        if (keys.w) { state.s2 = THREE.MathUtils.clamp(state.s2 + step, -60, 60); changed = true; }
-        if (keys.s) { state.s2 = THREE.MathUtils.clamp(state.s2 - step, -60, 60); changed = true; }
-        if (keys.j) { state.s3 = THREE.MathUtils.clamp(state.s3 - step, -85, 85); changed = true; }
-        if (keys.l) { state.s3 = THREE.MathUtils.clamp(state.s3 + step, -85, 85); changed = true; }
-        if (keys.i) { state.s4 = THREE.MathUtils.clamp(state.s4 + step, -80, 80); changed = true; }
-        if (keys.k) { state.s4 = THREE.MathUtils.clamp(state.s4 - step, -80, 80); changed = true; }
+        if (keys.a) { currentMotionSource = '鍵盤'; state.s1 = THREE.MathUtils.clamp(state.s1 - step, -75, 75); changed = true; }
+        if (keys.d) { currentMotionSource = '鍵盤'; state.s1 = THREE.MathUtils.clamp(state.s1 + step, -75, 75); changed = true; }
+        if (keys.w) { currentMotionSource = '鍵盤'; state.s2 = THREE.MathUtils.clamp(state.s2 + step, -60, 60); changed = true; }
+        if (keys.s) { currentMotionSource = '鍵盤'; state.s2 = THREE.MathUtils.clamp(state.s2 - step, -60, 60); changed = true; }
+        if (keys.j) { currentMotionSource = '鍵盤'; state.s3 = THREE.MathUtils.clamp(state.s3 - step, -85, 85); changed = true; }
+        if (keys.l) { currentMotionSource = '鍵盤'; state.s3 = THREE.MathUtils.clamp(state.s3 + step, -85, 85); changed = true; }
+        if (keys.i) { currentMotionSource = '鍵盤'; state.s4 = THREE.MathUtils.clamp(state.s4 + step, -80, 80); changed = true; }
+        if (keys.k) { currentMotionSource = '鍵盤'; state.s4 = THREE.MathUtils.clamp(state.s4 - step, -80, 80); changed = true; }
 
         const mBody = state.weightKg;
         const hComBody = (state.heightCm / 100) * 0.56;
@@ -1039,6 +1602,7 @@
         const zBody = hComBody * Math.sin(pitchRad);
 
         if (state.autoCruise) {
+            currentMotionSource = '自動巡航';
             const cycle = t % 24;
             const bText = document.getElementById('bannerText');
 
@@ -1071,6 +1635,7 @@
             state.s4 += (targetS4 - state.s4) * 0.16;
             changed = true;
         } else if (state.autoComp) {
+            currentMotionSource = '自動補償';
             // 身體直立時回歸自然垂放常態；身體傾斜時自動抬起並進行雙級重心補償
             const tiltMag = Math.abs(state.bodyRoll) + Math.abs(state.bodyPitch);
             const liftFactor = THREE.MathUtils.clamp(tiltMag / 16.0, 0, 1);
@@ -1103,7 +1668,11 @@
         if (changed) syncUI();
 
         gimbal1PanGroup.rotation.y  = THREE.MathUtils.degToRad(state.s1);
-        gimbal1TiltGroup.rotation.x = THREE.MathUtils.degToRad(state.s2);
+        const tilt1Rad = THREE.MathUtils.degToRad(state.s2);
+        gimbal1TiltGroup.rotation.x = tilt1Rad;
+        // 視覺指針：2-1 與雲台同向，2-2 自軸心端鏡像顯示反向轉動角
+        horn2_1Pivot.rotation.x = tilt1Rad;
+        horn2_2Pivot.rotation.x = -tilt1Rad;
         gimbal2PanGroup.rotation.y  = THREE.MathUtils.degToRad(state.s3);
         gimbal2TiltGroup.rotation.x = THREE.MathUtils.degToRad(state.s4);
 
@@ -1168,10 +1737,11 @@
             stabEl.style.color = "#ef4444";
         }
 
-        const pwm1 = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
-        const pwm2 = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
-        const pwm3 = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
-        const pwm4 = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
+        const pwm1   = Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180));
+        const pwm2_1 = Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180));
+        const pwm2_2 = Math.round(THREE.MathUtils.clamp(180 - pwm2_1, 0, 180));
+        const pwm3   = Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180));
+        const pwm4   = Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180));
 
         document.getElementById('mathProcessBox').innerHTML =
             `<b>【1. 無尾巴基準質心計算 (紅球)】</b><br>` +
@@ -1179,15 +1749,20 @@
             `• X_body = ${hComBody.toFixed(2)} × sin(${state.bodyRoll.toFixed(1)}°) = <span class="hl-red">${(xBody*100).toFixed(2)} cm</span><br>` +
             `• Z_body = ${hComBody.toFixed(2)} × sin(${state.bodyPitch.toFixed(1)}°) = <span class="hl-red">${(zBody*100).toFixed(2)} cm</span><br>` +
             `• 無尾巴傾倒力矩 τ_body = <span class="hl-red">${noTailTorque.toFixed(1)} N·m</span><br><br>` +
-            `<b>【2. 雙雲台四舵機分工與力臂座標】</b><br>` +
+            `<b>【2. 雙雲台五舵機分工與反向驅動輸出】</b><br>` +
             `• <span class="hl-cyan">青綠雲台一 (Pan1=${state.s1.toFixed(1)}°, Tilt1=${state.s2.toFixed(1)}°)</span>: 一級定位 ΔX₁=${(dx1*100).toFixed(1)}cm<br>` +
+            `• <span class="hl-cyan">俯仰反向並聯</span>: 2-1(GPIO19)=${pwm2_1}° / 2-2(GPIO27)=${pwm2_2}° (${pwm2_1 + pwm2_2}°, 各50%負載)<br>` +
             `• <span class="hl-pink">粉紅雲台二 (Pan2=${state.s3.toFixed(1)}°, Tilt2=${state.s4.toFixed(1)}°)</span>: 二級折展 ΔX₂=${(dx2*100).toFixed(1)}cm<br><br>` +
             `<b>【3. 總系統加權質心公式 (黃球)】</b><br>` +
             `• X_total = (m_body·X_body + m₁·ΔX₁ + m₂·ΔX₂) / ${mTotal.toFixed(1)}<br>` +
             `• X_total = <span class="hl-yellow">${(xTotal*100).toFixed(2)} cm</span> ｜ Z_total = <span class="hl-yellow">${(zTotal*100).toFixed(2)} cm</span><br>` +
             `• 尾巴補償後偏移縮減量：<span class="hl-cyan">${((noTailOffsetM - withTailOffsetM)*100).toFixed(2)} cm</span>`;
 
-        sendFourServosBLE(pwm1, pwm2, pwm3, pwm4);
+        const blePayload = txUseFiveValues
+            ? `${pwm1},${pwm2_1},${pwm2_2},${pwm3},${pwm4}`
+            : `${pwm1},${pwm2_1},${pwm3},${pwm4}`;
+        sendFiveServosBLE(pwm1, pwm2_1, pwm2_2, pwm3, pwm4);
+        reportMotorRotation(pwm1, pwm2_1, pwm2_2, pwm3, pwm4, blePayload);
 
         renderer.render(scene, camera);
     }
