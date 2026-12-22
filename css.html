@@ -6,6 +6,40 @@
     <title>ESP-32S 雙雲台五舵機機械尾巴 — 2-1/2-2 反向驅動與轉動回報系統</title>
     <style>
         * { box-sizing: border-box; }
+        <!-- 範例：新增一個測試按鈕 -->
+<button onclick="sendLineMsg('ESP32 傳來測試通知！')">發送 LINE 通知</button>
+
+
+<script>
+  async function sendLineMsg(text) {
+    // 請換成你實際部署的 GitLine 網址
+    const apiUrl = "https://你的GitLine網址/api/notify";
+
+
+    try {
+      const res = await fetch(apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          // 如果你的後端有設定 API 密碼驗證，請取消下面註解並填入
+          // "Authorization": "Bearer 你的APP_API_SECRET"
+        },
+        body: JSON.stringify({
+          message: text
+        })
+      });
+
+
+      if (res.ok) {
+        alert("LINE 通知已送出！");
+      } else {
+        alert("發送失敗，狀態碼：" + res.status);
+      }
+    } catch (err) {
+      alert("連線錯誤：" + err.message);
+    }
+  }
+</script>
         body {
             margin: 0;
             overflow: hidden;
