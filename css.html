@@ -415,6 +415,10 @@
             <div class="fb-chip" id="chip-s3">3(26): 55°</div>
             <div class="fb-chip" id="chip-s4">4(25): 90°</div>
         </div>
+        <div class="fb-rx-bar" id="mpuLiveBar" style="border-left-color:#38bdf8; color:#e2e8f0; margin-bottom:5px;">
+            <span id="mpuLiveText">MPU-6050 即時角度：Roll 0.0° / Pitch 0.0°</span>
+            <span id="mpuModeBadge" style="color:#facc15; font-weight:bold;">等待連線</span>
+        </div>
         <div class="fb-rx-bar" id="fbRxBar">
             <span id="fbRxText">硬體 RX 回報：尚未連線 BLE</span>
             <span id="fbCountText">0 筆</span>
@@ -767,6 +771,8 @@
     const bleDiscBtn = document.getElementById('bleDisconnectBtn');
     const fbRxBar = document.getElementById('fbRxBar');
     const fbRxText = document.getElementById('fbRxText');
+    const mpuLiveText = document.getElementById('mpuLiveText');
+    const mpuModeBadge = document.getElementById('mpuModeBadge');
 
     async function connectBLE() {
         if (!navigator.bluetooth) {
@@ -790,12 +796,30 @@
                 fbRxBar.classList.add('has-rx');
                 fbRxText.textContent = `硬體 RX 回報：${msg}`;
                 appendLog('RX', msg);
+
+                // 解析 ESP-32S 傳回的 MPU-6050 角度與模式（僅更新電腦網頁顯示，不回傳 TX）
+                const match = msg.match(/R:(-?\d+\.?\d*),P:(-?\d+\.?\d*)\|([A-Z]+)/);
+                if (match) {
+                    const mpuRoll  = parseFloat(match[1]);
+                    const mpuPitch = parseFloat(match[2]);
+                    const modeStr  = match[3];
+
+                    mpuLiveText.textContent = `MPU-6050 即時角度：Roll ${mpuRoll.toFixed(1)}° / Pitch ${mpuPitch.toFixed(1)}°`;
+                    mpuModeBadge.textContent = modeStr === 'AUTO' ? '模式：MPU 自主平衡' : '模式：網頁手動';
+
+                    state.bodyRoll  = mpuRoll;
+                    state.bodyPitch = mpuPitch;
+                    document.getElementById('bodyRollSlider').value  = THREE.MathUtils.clamp(mpuRoll, -40, 40);
+                    document.getElementById('bodyPitchSlider').value = THREE.MathUtils.clamp(mpuPitch, -35, 35);
+                    updateUI(false);
+                }
             });
 
             isBleConnected = true;
             bleBadge.classList.add('connected');
             bleBadge.innerHTML = `已連線至 ${bleDevice.name || 'ESP32-Tail'} ✓`;
             bleDiscBtn.style.display = 'block';
+            mpuModeBadge.textContent = '已連線，等待 MPU 數值';
             appendLog('SYS', 'BLE 連線成功！');
             sendBleCommand(true);
         } catch (err) {
@@ -810,6 +834,8 @@
         bleDiscBtn.style.display = 'none';
         fbRxBar.classList.remove('has-rx');
         fbRxText.textContent = '硬體 RX 回報：尚未連線 BLE';
+        mpuLiveText.textContent = 'MPU-6050 即時角度：Roll 0.0° / Pitch 0.0°';
+        mpuModeBadge.textContent = '等待連線';
         appendLog('SYS', 'BLE 已斷線');
     }
 
