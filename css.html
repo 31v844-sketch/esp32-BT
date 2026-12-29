@@ -797,12 +797,16 @@
                 fbRxText.textContent = `硬體 RX 回報：${msg}`;
                 appendLog('RX', msg);
 
-                // 解析 ESP-32S 傳回的 MPU-6050 角度與模式（僅更新電腦網頁顯示，不回傳 TX）
-                const match = msg.match(/R:(-?\d+\.?\d*),P:(-?\d+\.?\d*)\|([A-Z]+)/);
+                // 解析 ESP-32S 傳回的 4 舵機角度、MPU-6050 角度與模式
+                const match = msg.match(/FB:(\d+),(\d+),(\d+),(\d+)\|R:(-?\d+\.?\d*),P:(-?\d+\.?\d*)\|([A-Z]+)/);
                 if (match) {
-                    const mpuRoll  = parseFloat(match[1]);
-                    const mpuPitch = parseFloat(match[2]);
-                    const modeStr  = match[3];
+                    const fbS1     = parseInt(match[1]); // GPIO 18 (Pan 1)
+                    const fbS2     = parseInt(match[2]); // GPIO 19 (Tilt 1)
+                    const fbS3     = parseInt(match[3]); // GPIO 25 (Pan 2 -> 對應網頁 s4)
+                    const fbS4     = parseInt(match[4]); // GPIO 26 (Tilt 2 -> 對應網頁 s3)
+                    const mpuRoll  = parseFloat(match[5]);
+                    const mpuPitch = parseFloat(match[6]);
+                    const modeStr  = match[7];
 
                     mpuLiveText.textContent = `MPU-6050 即時角度：Roll ${mpuRoll.toFixed(1)}° / Pitch ${mpuPitch.toFixed(1)}°`;
                     mpuModeBadge.textContent = modeStr === 'AUTO' ? '模式：MPU 自主平衡' : '模式：網頁手動';
@@ -811,6 +815,18 @@
                     state.bodyPitch = mpuPitch;
                     document.getElementById('bodyRollSlider').value  = THREE.MathUtils.clamp(mpuRoll, -40, 40);
                     document.getElementById('bodyPitchSlider').value = THREE.MathUtils.clamp(mpuPitch, -35, 35);
+
+                    // 讓 3D 尾巴跟著動
+                    if (modeStr === 'AUTO') {
+                        state.s1 = fbS1 - 90;
+                        state.s2 = fbS2 - 90;
+                        state.s4 = fbS3 - 90; // 實體 3(25) 對應網頁 Pan 2 (s4)
+                        state.s3 = fbS4 - 90; // 實體 4(26) 對應網頁 Tilt 2 (s3)
+                    } else if (state.autoComp) {
+                        state.s1 = THREE.MathUtils.clamp(mpuRoll * 2.0, -75, 75);
+                        state.s3 = THREE.MathUtils.clamp(mpuRoll * -1.5, -80, 80);
+                    }
+
                     updateUI(false);
                 }
             });
@@ -820,8 +836,9 @@
             bleBadge.innerHTML = `已連線至 ${bleDevice.name || 'ESP32-Tail'} ✓`;
             bleDiscBtn.style.display = 'block';
             mpuModeBadge.textContent = '已連線，等待 MPU 數值';
-            appendLog('SYS', 'BLE 連線成功！');
-            sendBleCommand(true);
+            appendLog('SYS', 'BLE 連線成功！保持 AUTO 模式同步');
+            // 註解掉自動送出，讓剛連線時維持 MPU 自主平衡，人與尾巴同步擺動
+            // sendBleCommand(true);
         } catch (err) {
             appendLog('WARN', '連線取消或失敗: ' + err.message);
         }
