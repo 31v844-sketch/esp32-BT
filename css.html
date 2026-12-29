@@ -302,20 +302,20 @@
         </div>
     </div>
 
-    <div class="section-title" style="color:#f472b6;">3. 粉紅色雲台二 (中段雙舵機)</div>
+    <div class="section-title" style="color:#f472b6;">3. 粉紅色雲台二 (中段雙舵機 - 3/4 功能已對調)</div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 3 (GPIO25)：Pan 2 (J/L)<span class="servo-dir" id="s3Dir">靜</span></span><span class="val" id="s3Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 3 (GPIO26)：Tilt 2 (I/K)<span class="servo-dir" id="s3Dir">靜</span></span><span class="val" id="s3Val" style="color:#f472b6;">-35.0° (PWM 55°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(3, -0.5)">-</button>
-            <input type="range" id="s3Slider" min="-85" max="85" step="0.5" value="0">
+            <input type="range" id="s3Slider" min="-80" max="80" step="0.5" value="-35">
             <button class="step-btn" onclick="nudgeServo(3, 0.5)">+</button>
         </div>
     </div>
     <div class="control-group">
-        <label><span style="color:#f472b6;">● 舵機 4 (GPIO26)：Tilt 2 (I/K)<span class="servo-dir" id="s4Dir">靜</span></span><span class="val" id="s4Val" style="color:#f472b6;">-35.0° (PWM 55°)</span></label>
+        <label><span style="color:#f472b6;">● 舵機 4 (GPIO25)：Pan 2 (J/L)<span class="servo-dir" id="s4Dir">靜</span></span><span class="val" id="s4Val" style="color:#f472b6;">0.0° (PWM 90°)</span></label>
         <div class="slider-row">
             <button class="step-btn" onclick="nudgeServo(4, -0.5)">-</button>
-            <input type="range" id="s4Slider" min="-80" max="80" step="0.5" value="-35">
+            <input type="range" id="s4Slider" min="-85" max="85" step="0.5" value="0">
             <button class="step-btn" onclick="nudgeServo(4, 0.5)">+</button>
         </div>
     </div>
@@ -384,7 +384,7 @@
             </div>
         </div>
         <div class="pad-group">
-            <div class="pad-label" style="color:#f472b6;">粉紅雲台二</div>
+            <div class="pad-label" style="color:#f472b6;">粉紅雲台二 (3/4已對調)</div>
             <div class="key-row"><div class="key-cap">I<span>Tilt2+</span></div></div>
             <div class="key-row">
                 <div class="key-cap">J<span>Pan2-</span></div>
@@ -412,8 +412,8 @@
         <div class="fb-chips">
             <div class="fb-chip" id="chip-s1">1(18): 90°</div>
             <div class="fb-chip" id="chip-s2">2-1(19): 45°</div>
-            <div class="fb-chip" id="chip-s3">3(25): 90°</div>
-            <div class="fb-chip" id="chip-s4">4(26): 55°</div>
+            <div class="fb-chip" id="chip-s3">3(26): 55°</div>
+            <div class="fb-chip" id="chip-s4">4(25): 90°</div>
         </div>
         <div class="fb-rx-bar" id="fbRxBar">
             <span id="fbRxText">硬體 RX 回報：尚未連線 BLE</span>
@@ -446,7 +446,8 @@
         }
     }
 
-    const REST_POSE = { s1: 0, s2: -45, s3: 0, s4: -35 };
+    // s3 與 s4 已對調：s3 = Tilt 2 (-35°), s4 = Pan 2 (0°)
+    const REST_POSE = { s1: 0, s2: -45, s3: -35, s4: 0 };
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x111526, 0.02);
@@ -565,14 +566,14 @@
         s1: REST_POSE.s1, s2: REST_POSE.s2, s3: REST_POSE.s3, s4: REST_POSE.s4,
         arm1: 0.70, arm2: 0.65, autoComp: false, autoCruise: false, fineMode: false
     };
-    const prevPwm = { s1: 90, s2: 45, s3: 90, s4: 55 };
+    const prevPwm = { s1: 90, s2: 45, s3: 55, s4: 90 };
 
     function getPwm() {
         return {
             s1: Math.round(THREE.MathUtils.clamp(90 + state.s1, 0, 180)),
             s2: Math.round(THREE.MathUtils.clamp(90 + state.s2, 0, 180)),
-            s3: Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180)),
-            s4: Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180))
+            s3: Math.round(THREE.MathUtils.clamp(90 + state.s3, 0, 180)), // 對應 Tilt 2 (GPIO 26)
+            s4: Math.round(THREE.MathUtils.clamp(90 + state.s4, 0, 180))  // 對應 Pan 2  (GPIO 25)
         };
     }
 
@@ -598,7 +599,8 @@
         lastTxTime = now;
 
         const p = getPwm();
-        const payload = `${p.s1},${p.s2},${p.s3},${p.s4}`; // 固定 4 值封包
+        // 對調後送出順序：s1(18), s2(19), s4(25 Pan2), s3(26 Tilt2)
+        const payload = `${p.s1},${p.s2},${p.s4},${p.s3}`;
 
         try {
             const encoder = new TextEncoder();
@@ -641,8 +643,8 @@
 
         document.getElementById('chip-s1').textContent = `1(18): ${p.s1}°`;
         document.getElementById('chip-s2').textContent = `2-1(19): ${p.s2}°`;
-        document.getElementById('chip-s3').textContent = `3(25): ${p.s3}°`;
-        document.getElementById('chip-s4').textContent = `4(26): ${p.s4}°`;
+        document.getElementById('chip-s3').textContent = `3(26): ${p.s3}°`;
+        document.getElementById('chip-s4').textContent = `4(25): ${p.s4}°`;
 
         setDirBadge('s1Dir', p.s1 - prevPwm.s1);
         setDirBadge('s2Dir', p.s2 - prevPwm.s2);
@@ -665,13 +667,14 @@
         arm2Mesh.position.z = -state.arm2 / 2;
         tailMass.position.z = -state.arm2;
 
+        // 3D 模型對調：s4 控制 Pan 2，s3 控制 Tilt 2
         gimbal1Pan.rotation.y  = THREE.MathUtils.degToRad(-state.s1);
         gimbal1Tilt.rotation.x = THREE.MathUtils.degToRad(state.s2);
-        gimbal2Pan.rotation.y  = THREE.MathUtils.degToRad(-state.s3);
-        gimbal2Tilt.rotation.x = THREE.MathUtils.degToRad(state.s4);
+        gimbal2Pan.rotation.y  = THREE.MathUtils.degToRad(-state.s4);
+        gimbal2Tilt.rotation.x = THREE.MathUtils.degToRad(state.s3);
 
         const noTailOffset = Math.sin(THREE.MathUtils.degToRad(Math.hypot(state.bodyRoll, state.bodyPitch))) * (state.height * 0.55);
-        const compEffect = (Math.cos(THREE.MathUtils.degToRad(state.s2)) * state.arm1 + Math.cos(THREE.MathUtils.degToRad(state.s4)) * state.arm2) * 8.5;
+        const compEffect = (Math.cos(THREE.MathUtils.degToRad(state.s2)) * state.arm1 + Math.cos(THREE.MathUtils.degToRad(state.s3)) * state.arm2) * 8.5;
         const withTailOffset = Math.max(0, Math.abs(noTailOffset) - compEffect);
         document.getElementById('noTailOffsetVal').textContent = `${noTailOffset.toFixed(2)} cm`;
         document.getElementById('withTailOffsetVal').textContent = `${withTailOffset.toFixed(2)} cm`;
@@ -679,7 +682,7 @@
         document.getElementById('netTorqueVal').textContent = `淨剩餘力矩: ${(withTailOffset * state.weight * 0.0098).toFixed(1)} N·m`;
         document.getElementById('mathProcessBox').innerHTML =
             `<span class="hl-cyan">Pan1</span>=${state.s1.toFixed(1)}° / <span class="hl-cyan">Tilt1(2-1)</span>=${state.s2.toFixed(1)}° (PWM ${p.s2}°)<br>` +
-            `<span class="hl-pink">Pan2</span>=${state.s3.toFixed(1)}° / <span class="hl-pink">Tilt2</span>=${state.s4.toFixed(1)}°<br>` +
+            `<span class="hl-pink">Tilt2(3)</span>=${state.s3.toFixed(1)}° / <span class="hl-pink">Pan2(4)</span>=${state.s4.toFixed(1)}°<br>` +
             `補償量 ≈ <span class="hl-yellow">${compEffect.toFixed(2)} cm</span>`;
 
         if (sendTx) sendBleCommand();
@@ -695,8 +698,8 @@
     window.nudgeServo = function(num, delta) {
         if (num === 1) state.s1 = THREE.MathUtils.clamp(state.s1 + delta, -75, 75);
         if (num === 2) state.s2 = THREE.MathUtils.clamp(state.s2 + delta, -60, 60);
-        if (num === 3) state.s3 = THREE.MathUtils.clamp(state.s3 + delta, -85, 85);
-        if (num === 4) state.s4 = THREE.MathUtils.clamp(state.s4 + delta, -80, 80);
+        if (num === 3) state.s3 = THREE.MathUtils.clamp(state.s3 + delta, -80, 80); // Tilt 2
+        if (num === 4) state.s4 = THREE.MathUtils.clamp(state.s4 + delta, -85, 85); // Pan 2
         updateUI();
     };
 
@@ -754,10 +757,10 @@
         else if (k === 'd') nudgeServo(1,  step);
         else if (k === 'w') nudgeServo(2,  step);
         else if (k === 's') nudgeServo(2, -step);
-        else if (k === 'j') nudgeServo(3, -step);
-        else if (k === 'l') nudgeServo(3,  step);
-        else if (k === 'i') nudgeServo(4,  step);
-        else if (k === 'k') nudgeServo(4, -step);
+        else if (k === 'j') nudgeServo(4, -step); // Pan 2 -> s4
+        else if (k === 'l') nudgeServo(4,  step); // Pan 2 -> s4
+        else if (k === 'i') nudgeServo(3,  step); // Tilt 2 -> s3
+        else if (k === 'k') nudgeServo(3, -step); // Tilt 2 -> s3
     });
 
     const bleBadge = document.getElementById('bleStatusBadge');
@@ -820,8 +823,8 @@
             cruiseT += 0.025;
             state.s1 = Math.sin(cruiseT) * 45;
             state.s2 = -20 + Math.cos(cruiseT * 0.7) * 25;
-            state.s3 = Math.sin(cruiseT * 1.2) * 35;
-            state.s4 = -15 + Math.sin(cruiseT * 0.9) * 25;
+            state.s3 = -15 + Math.sin(cruiseT * 0.9) * 25; // Tilt 2
+            state.s4 = Math.sin(cruiseT * 1.2) * 35;       // Pan 2
             updateUI();
         }
         renderer.render(scene, camera);
