@@ -566,6 +566,10 @@
     let bleDevice = null, bleRxChar = null, bleTxChar = null;
     let isBleConnected = false, logPaused = false, logCount = 0;
 
+    // MPU-6050 原始角度與歸零基準偏移量
+    let lastRawMpuRoll = 0, lastRawMpuPitch = 0;
+    let mpuRollOffset = 0, mpuPitchOffset = 0;
+
     const state = {
         bodyRoll: 0, bodyPitch: 0, height: 170, weight: 65,
         s1: REST_POSE.s1, s2: REST_POSE.s2, s3: REST_POSE.s3, s4: REST_POSE.s4,
@@ -713,8 +717,11 @@
         if (el) el.addEventListener('input', e => { state[k] = parseFloat(e.target.value); updateUI(); });
     });
 
-    // 重新整理：一次恢復人物、體型、尾巴、模式與鏡頭視角到正常預設狀態
+    // 重新整理：把目前 MPU 角度校準為新的 0° 基準（正面），並恢復人物、尾巴與鏡頭預設值
     document.getElementById('resetAllBtn').addEventListener('click', () => {
+        mpuRollOffset  = lastRawMpuRoll;
+        mpuPitchOffset = lastRawMpuPitch;
+
         state.bodyRoll = 0;
         state.bodyPitch = 0;
         state.height = 170;
@@ -742,8 +749,8 @@
         const isoBtn = document.querySelector('#camera-panel button[onclick*="iso"]');
         setCameraView('iso', isoBtn);
 
-        updateUI();
-        appendLog('SYS', '已重新整理：人物、尾巴與視角恢復正常狀態');
+        updateUI(false);
+        appendLog('SYS', `MPU 已重新歸零校準 (基準 Roll:${mpuRollOffset.toFixed(1)}° / Pitch:${mpuPitchOffset.toFixed(1)}°)`);
     });
 
     document.getElementById('restPoseBtn').addEventListener('click', () => {
@@ -838,9 +845,17 @@
                     const fbS2     = parseInt(match[2]); // GPIO 19 (Tilt 1)
                     const fbS3     = parseInt(match[3]); // GPIO 25 (Pan 2 -> 對應網頁 s4)
                     const fbS4     = parseInt(match[4]); // GPIO 26 (Tilt 2 -> 對應網頁 s3)
-                    const mpuRoll  = parseFloat(match[5]);
-                    const mpuPitch = parseFloat(match[6]);
+                    const rawRoll  = parseFloat(match[5]);
+                    const rawPitch = parseFloat(match[6]);
                     const modeStr  = match[7];
+
+                    // 記錄原始值，供「重新整理」鍵歸零校準
+                    lastRawMpuRoll  = rawRoll;
+                    lastRawMpuPitch = rawPitch;
+
+                    // 扣除校準偏移量，得到以「正面」為基準的角度
+                    const mpuRoll  = rawRoll  - mpuRollOffset;
+                    const mpuPitch = rawPitch - mpuPitchOffset;
 
                     mpuLiveText.textContent = `MPU-6050 即時角度：Roll ${mpuRoll.toFixed(1)}° / Pitch ${mpuPitch.toFixed(1)}°`;
                     mpuModeBadge.textContent = modeStr === 'AUTO' ? '模式：MPU 自主平衡' : '模式：網頁手動';
