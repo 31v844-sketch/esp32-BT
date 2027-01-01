@@ -32,7 +32,7 @@
         #left-panel::-webkit-scrollbar, #right-math-panel::-webkit-scrollbar { width: 5px; }
         #left-panel::-webkit-scrollbar-thumb, #right-math-panel::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
 
-        h3 { margin: 0 0 8px 0; font-size: 13.5px; color: #00f5d4; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+        h3 { margin: 0 0 8px 0; font-size: 13px; color: #00f5d4; display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; }
         .section-title {
             font-size: 11px;
             color: #38bdf8;
@@ -247,6 +247,7 @@
     <h3>
         <span style="white-space:nowrap;">ESP-32S 雙雲台四舵機系統</span>
         <div style="display:flex; gap:4px; flex:none;">
+            <button class="action-btn" id="resetAllBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px; border-color:#38bdf8; color:#38bdf8;">重新整理</button>
             <button class="action-btn" id="restPoseBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;">平常狀態</button>
             <button class="action-btn" id="resetBtn" style="flex:none; padding:4px 7px; min-width:auto; font-size:11px;">常態歸零</button>
         </div>
@@ -712,6 +713,39 @@
         if (el) el.addEventListener('input', e => { state[k] = parseFloat(e.target.value); updateUI(); });
     });
 
+    // 重新整理：一次恢復人物、體型、尾巴、模式與鏡頭視角到正常預設狀態
+    document.getElementById('resetAllBtn').addEventListener('click', () => {
+        state.bodyRoll = 0;
+        state.bodyPitch = 0;
+        state.height = 170;
+        state.weight = 65;
+        state.arm1 = 0.70;
+        state.arm2 = 0.65;
+
+        Object.assign(state, REST_POSE);
+
+        state.autoCruise = false;
+        state.autoComp = false;
+        const cruiseBtn = document.getElementById('autoCruiseBtn');
+        cruiseBtn.classList.remove('active');
+        cruiseBtn.textContent = '啟動全自動連續巡航導覽';
+        document.getElementById('modeManualBtn').classList.add('active');
+        document.getElementById('modeAutoCompBtn').classList.remove('active');
+
+        document.getElementById('bodyRollSlider').value = 0;
+        document.getElementById('bodyPitchSlider').value = 0;
+        document.getElementById('heightSlider').value = 170;
+        document.getElementById('weightSlider').value = 65;
+        document.getElementById('arm1Slider').value = 0.70;
+        document.getElementById('arm2Slider').value = 0.65;
+
+        const isoBtn = document.querySelector('#camera-panel button[onclick*="iso"]');
+        setCameraView('iso', isoBtn);
+
+        updateUI();
+        appendLog('SYS', '已重新整理：人物、尾巴與視角恢復正常狀態');
+    });
+
     document.getElementById('restPoseBtn').addEventListener('click', () => {
         Object.assign(state, REST_POSE); updateUI(); appendLog('SYS', '已切換到平常自然垂放姿態');
     });
@@ -816,7 +850,7 @@
                     document.getElementById('bodyRollSlider').value  = THREE.MathUtils.clamp(mpuRoll, -40, 40);
                     document.getElementById('bodyPitchSlider').value = THREE.MathUtils.clamp(mpuPitch, -35, 35);
 
-                    // 讓 3D 尾巴跟著動
+                    // 讓 3D 尾巴跟著動（支援 Roll 左右 + Pitch 前後雙軸重心補償）
                     if (modeStr === 'AUTO') {
                         state.s1 = fbS1 - 90;
                         state.s2 = fbS2 - 90;
@@ -824,7 +858,7 @@
                         state.s3 = fbS4 - 90; // 實體 4(26) 對應網頁 Tilt 2 (s3)
                     } else if (state.autoComp) {
                         state.s1 = THREE.MathUtils.clamp(mpuRoll * 2.0, -75, 75);
-                        state.s3 = THREE.MathUtils.clamp(mpuRoll * -1.5, -80, 80);
+                        state.s3 = THREE.MathUtils.clamp(mpuPitch * -1.5, -80, 80);
                     }
 
                     updateUI(false);
@@ -837,8 +871,6 @@
             bleDiscBtn.style.display = 'block';
             mpuModeBadge.textContent = '已連線，等待 MPU 數值';
             appendLog('SYS', 'BLE 連線成功！保持 AUTO 模式同步');
-            // 註解掉自動送出，讓剛連線時維持 MPU 自主平衡，人與尾巴同步擺動
-            // sendBleCommand(true);
         } catch (err) {
             appendLog('WARN', '連線取消或失敗: ' + err.message);
         }
